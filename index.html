@@ -1,0 +1,3166 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+
+  <!-- Balises PWA iOS Natives -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="CapRun">
+  <meta name="theme-color" content="#F2F2F7">
+
+  <title>CapRun — Préparation Course & Santé</title>
+
+  <!-- Icônes injectées dynamiquement au démarrage via Canvas 180x180 -->
+  <link id="dynamic-favicon" rel="icon" type="image/png" href="">
+  <link id="dynamic-apple-icon" rel="apple-touch-icon" sizes="180x180" href="">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            iosBg: '#F2F2F7',
+            iosCard: '#FFFFFF',
+            capCoral: '#FF5A36',
+            capPink: '#E62E5C',
+            iosBlue: '#007AFF',
+            iosGreen: '#34C759',
+            iosOrange: '#FF9500',
+            iosRed: '#FF3B30',
+            iosGray: '#8E8E93',
+            iosLine: '#E5E5EA'
+          },
+          fontFamily: {
+            sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Text"', '"SF Pro Display"', '"Segoe UI"', 'Roboto', 'Helvetica', 'Arial', 'sans-serif']
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --sat: env(safe-area-inset-top, 0px);
+      --sab: env(safe-area-inset-bottom, 0px);
+    }
+
+    html, body {
+      background-color: #F2F2F7;
+      color: #1C1C1E;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-font-smoothing: antialiased;
+      overscroll-behavior-y: none;
+      overflow-x: hidden;
+    }
+
+    /* En-tête et Barre d'onglets avec flou translucide iOS */
+    .ios-header {
+      background: rgba(242, 242, 247, 0.88);
+      backdrop-filter: saturate(180%) blur(18px);
+      -webkit-backdrop-filter: saturate(180%) blur(18px);
+      padding-top: max(env(safe-area-inset-top), 12px);
+    }
+
+    .ios-tabbar {
+      background: rgba(255, 255, 255, 0.90);
+      backdrop-filter: saturate(180%) blur(20px);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+      border-top: 0.5px solid rgba(0, 0, 0, 0.12);
+      padding-bottom: max(env(safe-area-inset-bottom), 8px);
+    }
+
+    /* Cartes style Apple Santé / Fitness */
+    .apple-card {
+      background: #FFFFFF;
+      border-radius: 20px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04), 0 6px 16px rgba(0, 0, 0, 0.03);
+    }
+
+    /* Dégradé identitaire CapRun */
+    .cap-gradient {
+      background: linear-gradient(135deg, #FF5A36 0%, #E62E5C 100%);
+    }
+
+    .cap-gradient-soft {
+      background: linear-gradient(135deg, rgba(255, 90, 54, 0.12) 0%, rgba(230, 46, 92, 0.12) 100%);
+    }
+
+    /* Curseurs (Range Sliders) tactiles style iOS */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 7px;
+      background: #E5E5EA;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      border: 2px solid #FF5A36;
+      box-shadow: 0 2px 7px rgba(0,0,0,0.22);
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:active {
+      transform: scale(1.13);
+    }
+
+    /* Animations fluides */
+    @keyframes viewAppear {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-view {
+      animation: viewAppear 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes pulseGlow {
+      0% { box-shadow: 0 0 0 0 rgba(255, 90, 54, 0.35); }
+      70% { box-shadow: 0 0 0 14px rgba(255, 90, 54, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(255, 90, 54, 0); }
+    }
+    .timer-active-ring {
+      animation: pulseGlow 1.8s infinite;
+    }
+
+    /* Boutons tactiles confortables >= 44px */
+    .touch-btn {
+      min-height: 44px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans select-none">
+
+  <!-- Canvas invisible 180x180 pour générer l'icône Apple Touch PNG du logo running -->
+  <canvas id="icon-generator-canvas" width="180" height="180" class="hidden"></canvas>
+
+  <!-- Notification Toast iOS (remplace tout alert/confirm) -->
+  <div id="ios-toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-[70] pointer-events-none opacity-0 -translate-y-3 transition-all duration-300 w-[92%] max-w-sm">
+    <div class="bg-gray-900/95 text-white px-4 py-3.5 rounded-2xl shadow-xl flex items-center gap-3 backdrop-blur-md">
+      <span id="toast-icon" class="text-lg shrink-0">✅</span>
+      <p id="toast-msg" class="text-sm font-medium leading-snug"></p>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- EN-TÊTE PRINCIPAL (Affiché sur l'accueil ET l'application)-->
+  <!-- ========================================================= -->
+  <header class="ios-header sticky top-0 z-30 px-4 pb-3 border-b border-black/5">
+    <div class="max-w-lg mx-auto flex items-center justify-between gap-2">
+      <!-- Identité & Logo Vectoriel Running CapRun -->
+      <div class="flex items-center gap-3 min-w-0">
+        <!-- Squircle iOS Dégradé Corail/Rose + Coureur Dynamique SVG -->
+        <div class="w-10 h-10 rounded-[11px] cap-gradient shadow-sm flex items-center justify-center shrink-0">
+          <svg class="w-6 h-6 text-white" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Logo CapRun">
+            <!-- Lignes de vitesse / piste stylisées -->
+            <path d="M2 25.5H13.5" stroke="white" stroke-opacity="0.55" stroke-width="2" stroke-linecap="round"/>
+            <path d="M4.5 29H19" stroke="white" stroke-opacity="0.35" stroke-width="1.8" stroke-linecap="round"/>
+            <path d="M2 18.5H7.5" stroke="white" stroke-opacity="0.6" stroke-width="2" stroke-linecap="round"/>
+            <!-- Tête du coureur -->
+            <circle cx="22.5" cy="6.5" r="2.7" fill="white"/>
+            <!-- Torse & foulée dynamique -->
+            <path d="M12.5 12.2L17.2 10.5L20.4 12.8L25.2 10.8" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M19.5 12.2L16.2 18.2L21.5 21.2L24.2 26.8" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M16.2 18.2L11.5 22.8L7.5 21.8" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <p id="header-subtitle" class="text-[11px] font-semibold uppercase tracking-wider text-iosGray truncate">CapRun • Coaching & Santé</p>
+          <h1 id="header-title" class="text-xl font-extrabold tracking-tight text-gray-900 truncate">Aujourd'hui</h1>
+        </div>
+      </div>
+
+      <!-- Encart / Bouton « iPhone » : affiché UNIQUEMENT si caprun_ios_guide_dismissed !== 'true' -->
+      <button id="iphone-guide-btn" onclick="openInstallModal()" class="hidden shrink-0 items-center gap-1.5 bg-white active:bg-gray-100 text-capCoral border border-capCoral/25 shadow-xs px-3.5 py-2 rounded-full text-xs font-bold transition touch-btn">
+        <!-- Icône Smartphone iOS -->
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <rect x="6" y="2" width="12" height="20" rx="3" />
+          <path stroke-linecap="round" d="M11 19h2" />
+        </svg>
+        <span>iPhone</span>
+      </button>
+    </div>
+  </header>
+
+
+  <!-- ========================================================= -->
+  <!-- VUE A : ASSISTANT DE CRÉATION / ÉDITION DE PROFIL (4 ÉTAPES)-->
+  <!-- ========================================================= -->
+  <section id="onboarding-screen" class="hidden flex-1 w-full max-w-lg mx-auto px-4 pt-4 pb-12">
+    <div class="space-y-4 animate-view">
+
+      <!-- En-tête de l'assistant + Barre de progression -->
+      <div class="apple-card p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <span id="wiz-step-badge" class="text-xs font-bold uppercase tracking-wider text-capCoral">Étape 1 sur 4</span>
+          <button id="wiz-cancel-btn" onclick="cancelWizard()" class="hidden text-xs font-semibold text-iosGray active:text-gray-900 px-2 py-1">
+            Annuler
+          </button>
+        </div>
+        <div class="grid grid-cols-4 gap-1.5">
+          <div id="wiz-bar-1" class="h-1.5 rounded-full cap-gradient transition-all"></div>
+          <div id="wiz-bar-2" class="h-1.5 rounded-full bg-gray-200 transition-all"></div>
+          <div id="wiz-bar-3" class="h-1.5 rounded-full bg-gray-200 transition-all"></div>
+          <div id="wiz-bar-4" class="h-1.5 rounded-full bg-gray-200 transition-all"></div>
+        </div>
+        <h2 id="wiz-title" class="text-xl font-extrabold text-gray-900 leading-snug">Le Coureur & son Événement</h2>
+        <p id="wiz-desc" class="text-xs text-iosGray leading-relaxed">Créez votre programme de course sur-mesure adapté à votre objectif et à votre corps.</p>
+      </div>
+
+      <!-- ÉTAPE 1 : COUREUR & ÉVÉNEMENT -->
+      <div id="wiz-step-1" class="apple-card p-5 space-y-5 animate-view">
+        <div>
+          <label for="wiz-name" class="block text-xs font-bold text-gray-700 mb-1.5">Votre prénom</label>
+          <input id="wiz-name" type="text" placeholder="Ex : Camille, Thomas, Sarah..." class="w-full bg-iosBg rounded-xl px-4 py-3 text-sm font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-capCoral touch-btn">
+        </div>
+
+        <div>
+          <label for="wiz-event-name" class="block text-xs font-bold text-gray-700 mb-1.5">Nom de votre événement sportif</label>
+          <input id="wiz-event-name" type="text" placeholder="Ex : Marathon en relais, 10 km de Printemps..." class="w-full bg-iosBg rounded-xl px-4 py-3 text-sm font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-capCoral touch-btn">
+        </div>
+
+        <!-- Sélection rapide de la distance -->
+        <div>
+          <label class="block text-xs font-bold text-gray-700 mb-2">Distance à parcourir</label>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2" id="wiz-distance-cards">
+            <button type="button" onclick="selectWizardDistanceType('5k', 5)" data-dtype="5k" class="dist-card p-3 rounded-2xl border text-left transition touch-btn">
+              <div class="text-sm font-extrabold">5 km</div>
+              <div class="text-[11px] opacity-75">Rapide & accessible</div>
+            </button>
+            <button type="button" onclick="selectWizardDistanceType('10k', 10)" data-dtype="10k" class="dist-card p-3 rounded-2xl border text-left transition touch-btn">
+              <div class="text-sm font-extrabold">10 km</div>
+              <div class="text-[11px] opacity-75">Classique route</div>
+            </button>
+            <button type="button" onclick="selectWizardDistanceType('relay', 10)" data-dtype="relay" class="dist-card p-3 rounded-2xl border text-left transition touch-btn">
+              <div class="text-sm font-extrabold">Relais</div>
+              <div class="text-[11px] opacity-75">En équipe (déf. 10k)</div>
+            </button>
+            <button type="button" onclick="selectWizardDistanceType('semi', 21.1)" data-dtype="semi" class="dist-card p-3 rounded-2xl border text-left transition touch-btn">
+              <div class="text-sm font-extrabold">Semi-Marathon</div>
+              <div class="text-[11px] opacity-75">21,1 km</div>
+            </button>
+            <button type="button" onclick="selectWizardDistanceType('marathon', 42.2)" data-dtype="marathon" class="dist-card p-3 rounded-2xl border text-left transition touch-btn">
+              <div class="text-sm font-extrabold">Marathon</div>
+              <div class="text-[11px] opacity-75">42,2 km</div>
+            </button>
+            <button type="button" onclick="selectWizardDistanceType('custom', 15)" data-dtype="custom" class="dist-card p-3 rounded-2xl border text-left transition touch-btn">
+              <div class="text-sm font-extrabold">Autre distance</div>
+              <div class="text-[11px] opacity-75">3 à 50 km</div>
+            </button>
+          </div>
+
+          <!-- Curseur affiché pour Relais ou Autre distance -->
+          <div id="wiz-custom-dist-box" class="hidden mt-3 bg-iosBg p-3.5 rounded-2xl space-y-2">
+            <div class="flex items-center justify-between text-xs font-bold">
+              <span id="wiz-custom-dist-label" class="text-gray-700">Distance de votre relais</span>
+              <span id="wiz-custom-dist-val" class="text-capCoral text-sm font-black">10 km</span>
+            </div>
+            <input id="wiz-custom-dist-slider" type="range" min="3" max="50" step="0.5" value="10" oninput="onCustomDistInput(this.value)">
+            <div class="flex justify-between text-[10px] text-iosGray">
+              <span>3 km</span>
+              <span>25 km</span>
+              <span>50 km</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Date de l'événement & Calcul temps réel des semaines -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="wiz-event-date" class="text-xs font-bold text-gray-700">Date de l'événement</label>
+            <span id="wiz-weeks-badge" class="text-xs font-extrabold text-capCoral bg-orange-50 px-2.5 py-0.5 rounded-full">Durée du plan : 10 semaines</span>
+          </div>
+          <input id="wiz-event-date" type="date" onchange="updateWizardWeeksPreview()" class="w-full bg-iosBg rounded-xl px-4 py-3 text-sm font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-capCoral touch-btn">
+          <p id="wiz-date-hint" class="text-[11px] text-iosGray mt-1">Le générateur s'adapte automatiquement de 3 à 24 semaines de préparation.</p>
+        </div>
+      </div>
+
+      <!-- ÉTAPE 2 : NIVEAU & OBJECTIF -->
+      <div id="wiz-step-2" class="hidden apple-card p-5 space-y-5 animate-view">
+        <div>
+          <label class="block text-xs font-bold text-gray-700 mb-2">Votre niveau actuel en course à pied</label>
+          <div class="space-y-2" id="wiz-level-cards">
+            <button type="button" onclick="selectWizardLevel('beginner')" data-level="beginner" class="lvl-card w-full p-3.5 rounded-2xl border text-left transition flex items-start gap-3 touch-btn">
+              <span class="text-xl mt-0.5">🌱</span>
+              <div>
+                <div class="text-sm font-extrabold text-gray-900">Débutant / Reprise</div>
+                <div class="text-xs text-iosGray mt-0.5">Je débute ou je reprends après un arrêt ou une blessure (alternance marche/course progressive).</div>
+              </div>
+            </button>
+            <button type="button" onclick="selectWizardLevel('intermediate')" data-level="intermediate" class="lvl-card w-full p-3.5 rounded-2xl border text-left transition flex items-start gap-3 touch-btn">
+              <span class="text-xl mt-0.5">🏃</span>
+              <div>
+                <div class="text-sm font-extrabold text-gray-900">Intermédiaire</div>
+                <div class="text-xs text-iosGray mt-0.5">Je cours déjà 25 à 45 minutes en continu sans difficulté.</div>
+              </div>
+            </button>
+            <button type="button" onclick="selectWizardLevel('advanced')" data-level="advanced" class="lvl-card w-full p-3.5 rounded-2xl border text-left transition flex items-start gap-3 touch-btn">
+              <span class="text-xl mt-0.5">⚡</span>
+              <div>
+                <div class="text-sm font-extrabold text-gray-900">Confirmé</div>
+                <div class="text-xs text-iosGray mt-0.5">Je cours régulièrement plus de 45 à 60 minutes et maîtrise mes allures.</div>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Distance actuelle courue sans difficulté -->
+        <div class="bg-iosBg p-4 rounded-2xl space-y-2">
+          <div class="flex justify-between items-center">
+            <label for="wiz-current-km" class="text-xs font-bold text-gray-700">Distance actuelle courue d'une traite</label>
+            <span id="wiz-current-km-val" class="text-sm font-black text-capCoral">2 km</span>
+          </div>
+          <input id="wiz-current-km" type="range" min="0" max="25" step="1" value="2" oninput="document.getElementById('wiz-current-km-val').textContent = this.value + ' km'">
+          <div class="flex justify-between text-[10px] text-iosGray">
+            <span>0 km (Reprise)</span>
+            <span>10 km</span>
+            <span>25 km</span>
+          </div>
+        </div>
+
+        <!-- Ambition : Finir sereinement vs Objectif Chrono -->
+        <div>
+          <label class="block text-xs font-bold text-gray-700 mb-2">Votre ambition pour le Jour J</label>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button type="button" id="amb-finish-btn" onclick="selectWizardAmbition('finish')" class="p-3.5 rounded-2xl border text-left transition touch-btn">
+              <div class="text-base">😊</div>
+              <div class="text-xs font-extrabold mt-1">Finir sereinement</div>
+              <div class="text-[11px] opacity-75 mt-0.5">Prendre du plaisir sans pression</div>
+            </button>
+            <button type="button" id="amb-time-btn" onclick="selectWizardAmbition('time')" class="p-3.5 rounded-2xl border text-left transition touch-btn">
+              <div class="text-base">⏱️</div>
+              <div class="text-xs font-extrabold mt-1">Objectif chrono</div>
+              <div class="text-[11px] opacity-75 mt-0.5">Calcul des allures cibles</div>
+            </button>
+          </div>
+
+          <!-- Saisie Heures / Minutes + Calcul Allure en direct -->
+          <div id="wiz-chrono-box" class="hidden mt-3 bg-iosBg p-4 rounded-2xl space-y-3">
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[11px] font-bold text-gray-600 mb-1">Heures</label>
+                <input id="wiz-target-hours" type="number" min="0" max="8" value="0" oninput="updateLivePacePreview()" class="w-full bg-white rounded-xl px-3 py-2.5 text-center text-base font-black focus:outline-none focus:ring-2 focus:ring-capCoral touch-btn">
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-gray-600 mb-1">Minutes</label>
+                <input id="wiz-target-mins" type="number" min="0" max="59" value="58" oninput="updateLivePacePreview()" class="w-full bg-white rounded-xl px-3 py-2.5 text-center text-base font-black focus:outline-none focus:ring-2 focus:ring-capCoral touch-btn">
+              </div>
+            </div>
+            <div id="wiz-pace-preview" class="bg-white rounded-xl p-3 text-xs space-y-1 border border-black/5"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ÉTAPE 3 : ORGANISATION HEBDOMADAIRE -->
+      <div id="wiz-step-3" class="hidden apple-card p-5 space-y-5 animate-view">
+        <div>
+          <label class="block text-xs font-bold text-gray-700 mb-2">Nombre de séances par semaine</label>
+          <div class="grid grid-cols-3 gap-2.5">
+            <button type="button" onclick="selectWizardFreq(2)" id="freq-btn-2" class="p-3.5 rounded-2xl border text-center transition touch-btn">
+              <div class="text-lg font-black">2</div>
+              <div class="text-[11px] font-semibold opacity-80">Essentiel</div>
+            </button>
+            <button type="button" onclick="selectWizardFreq(3)" id="freq-btn-3" class="p-3.5 rounded-2xl border text-center transition touch-btn">
+              <div class="text-lg font-black">3</div>
+              <div class="text-[11px] font-bold">Recommandé ★</div>
+            </button>
+            <button type="button" onclick="selectWizardFreq(4)" id="freq-btn-4" class="p-3.5 rounded-2xl border text-center transition touch-btn">
+              <div class="text-lg font-black">4</div>
+              <div class="text-[11px] font-semibold opacity-80">Optimal</div>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <label class="text-xs font-bold text-gray-700">Vos jours d'entraînement préférés</label>
+            <span id="wiz-days-count" class="text-xs font-bold text-capCoral">3 / 3 choisis</span>
+          </div>
+          <div class="grid grid-cols-7 gap-1.5" id="wiz-days-grid">
+            <button type="button" onclick="toggleWizardDay(0)" data-day="0" class="day-pill py-3 rounded-xl font-bold text-xs border transition touch-btn">Lun</button>
+            <button type="button" onclick="toggleWizardDay(1)" data-day="1" class="day-pill py-3 rounded-xl font-bold text-xs border transition touch-btn">Mar</button>
+            <button type="button" onclick="toggleWizardDay(2)" data-day="2" class="day-pill py-3 rounded-xl font-bold text-xs border transition touch-btn">Mer</button>
+            <button type="button" onclick="toggleWizardDay(3)" data-day="3" class="day-pill py-3 rounded-xl font-bold text-xs border transition touch-btn">Jeu</button>
+            <button type="button" onclick="toggleWizardDay(4)" data-day="4" class="day-pill py-3 rounded-xl font-bold text-xs border transition touch-btn">Ven</button>
+            <button type="button" onclick="toggleWizardDay(5)" data-day="5" class="day-pill py-3 rounded-xl font-bold text-xs border transition touch-btn">Sam</button>
+            <button type="button" onclick="toggleWizardDay(6)" data-day="6" class="day-pill py-3 rounded-xl font-bold text-xs border transition touch-btn">Dim</button>
+          </div>
+          <p class="text-[11px] text-iosGray mt-2 leading-relaxed">Astuce : espacez vos séances d'au moins 1 jour de repos pour favoriser l'adaptation articulaire et tendineuse.</p>
+        </div>
+      </div>
+
+      <!-- ÉTAPE 4 : SANTÉ, PRÉVENTION & ZONE À PROTÉGER -->
+      <div id="wiz-step-4" class="hidden apple-card p-5 space-y-5 animate-view">
+        <div>
+          <label class="block text-xs font-bold text-gray-700 mb-2">Vigilance corporelle & zone à protéger</label>
+          <div class="space-y-2" id="wiz-health-cards">
+            <button type="button" onclick="selectWizardHealthZone('none')" data-hzone="none" class="hz-card w-full p-3.5 rounded-2xl border text-left transition flex items-start gap-3 touch-btn">
+              <span class="text-xl">🛡️</span>
+              <div>
+                <div class="text-sm font-extrabold">Aucune gêne actuelle</div>
+                <div class="text-xs text-iosGray">Prévention globale & mobilité générale du coureur</div>
+              </div>
+            </button>
+
+            <button type="button" onclick="selectWizardHealthZone('ankle')" data-hzone="ankle" class="hz-card w-full p-3.5 rounded-2xl border text-left transition flex items-start gap-3 touch-btn">
+              <span class="text-xl">🦶</span>
+              <div>
+                <div class="text-sm font-extrabold">Cheville / Malléole</div>
+                <div class="text-xs text-iosGray">Raideur, reprise post-entorse ou post-fracture de la malléole</div>
+              </div>
+            </button>
+
+            <button type="button" onclick="selectWizardHealthZone('knee')" data-hzone="knee" class="hz-card w-full p-3.5 rounded-2xl border text-left transition flex items-start gap-3 touch-btn">
+              <span class="text-xl">🦵</span>
+              <div>
+                <div class="text-sm font-extrabold">Genou</div>
+                <div class="text-xs text-iosGray">Sensibilité rotulienne ou bandelette (essuie-glace)</div>
+              </div>
+            </button>
+
+            <button type="button" onclick="selectWizardHealthZone('calf')" data-hzone="calf" class="hz-card w-full p-3.5 rounded-2xl border text-left transition flex items-start gap-3 touch-btn">
+              <span class="text-xl">⚡</span>
+              <div>
+                <div class="text-sm font-extrabold">Mollet / Tendon d'Achille / Tibia</div>
+                <div class="text-xs text-iosGray">Tendon sensible, raideur soléaire ou périostite</div>
+              </div>
+            </button>
+
+            <button type="button" onclick="selectWizardHealthZone('hip')" data-hzone="hip" class="hz-card w-full p-3.5 rounded-2xl border text-left transition flex items-start gap-3 touch-btn">
+              <span class="text-xl">🧘</span>
+              <div>
+                <div class="text-sm font-extrabold">Hanche / Bas du dos</div>
+                <div class="text-xs text-iosGray">Raideur fléchisseurs de hanche, bassin ou lombaires</div>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Choix du côté (Droite, Gauche, Les deux) pour Cheville / Genou / Mollet -->
+        <div id="wiz-side-box" class="hidden bg-iosBg p-3.5 rounded-2xl space-y-2">
+          <label class="block text-xs font-bold text-gray-700">Côté concerné</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" onclick="selectWizardSide('right')" id="side-btn-right" class="py-2.5 rounded-xl font-bold text-xs border transition touch-btn">Droite</button>
+            <button type="button" onclick="selectWizardSide('left')" id="side-btn-left" class="py-2.5 rounded-xl font-bold text-xs border transition touch-btn">Gauche</button>
+            <button type="button" onclick="selectWizardSide('both')" id="side-btn-both" class="py-2.5 rounded-xl font-bold text-xs border transition touch-btn">Les deux</button>
+          </div>
+        </div>
+
+        <!-- Option Échauffement 5 min obligatoire & Feu Tricolore -->
+        <label class="flex items-start gap-3 bg-emerald-50/80 border border-emerald-200 p-4 rounded-2xl cursor-pointer">
+          <input id="wiz-mandatory-warmup" type="checkbox" checked class="w-5 h-5 mt-0.5 accent-emerald-600 rounded shrink-0">
+          <span class="text-xs leading-relaxed text-emerald-950">
+            <strong class="block font-extrabold text-sm mb-0.5">Protection active avant course</strong>
+            Activer l'échauffement articulaire ciblé de 5 min obligatoire avant chaque séance et l'adaptation automatique par Feu Tricolore.
+          </span>
+        </label>
+      </div>
+
+      <!-- Boutons Navigation de l'Assistant -->
+      <div class="flex items-center gap-3 pt-1">
+        <button type="button" id="wiz-prev-btn" onclick="wizardPrevStep()" class="hidden px-5 py-3.5 rounded-2xl bg-white text-gray-800 font-bold text-sm shadow-xs active:bg-gray-100 transition touch-btn">
+          ← Retour
+        </button>
+        <button type="button" id="wiz-next-btn" onclick="wizardNextStep()" class="flex-1 cap-gradient text-white font-extrabold text-sm py-3.5 px-5 rounded-2xl shadow-md active:opacity-90 transition touch-btn">
+          Continuer →
+        </button>
+      </div>
+
+    </div>
+  </section>
+
+
+  <!-- ========================================================= -->
+  <!-- VUE B : APPLICATION PRINCIPALE EN 4 ONGLETS               -->
+  <!-- ========================================================= -->
+  <main id="app-main" class="hidden flex-1 w-full max-w-lg mx-auto px-4 pt-4 pb-28 space-y-5">
+
+    <!-- ========================================== -->
+    <!-- ONGLET 1 : AUJOURD'HUI                     -->
+    <!-- ========================================== -->
+    <section id="tab-today" class="animate-view space-y-4">
+
+      <!-- Bandeau d'accueil personnalisé & Compte à rebours J-X -->
+      <div class="cap-gradient rounded-[22px] p-5 text-white shadow-md relative overflow-hidden">
+        <div class="relative z-10 flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <span id="hero-event-badge" class="inline-flex items-center gap-1.5 bg-white/20 backdrop-blur-xs px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wide">
+              🏁 Objectif 10 km
+            </span>
+            <h2 id="hero-greeting" class="text-2xl font-black mt-2 leading-tight truncate">Bonjour !</h2>
+            <p id="hero-event-subtitle" class="text-xs text-white/90 mt-0.5 truncate"></p>
+          </div>
+          <div class="bg-white/20 backdrop-blur-md rounded-2xl px-3.5 py-2.5 text-center shrink-0 min-w-[76px]">
+            <div id="hero-countdown" class="text-2xl font-black leading-none">J-70</div>
+            <div class="text-[10px] font-bold uppercase tracking-wider text-white/85 mt-1">Jour J</div>
+          </div>
+        </div>
+
+        <!-- Barre d'avancement globale du plan -->
+        <div class="relative z-10 mt-4 pt-3.5 border-t border-white/20 space-y-2">
+          <div class="flex items-center justify-between text-xs font-bold">
+            <span id="hero-progress-label">Avancement du programme</span>
+            <span id="hero-progress-pct">0%</span>
+          </div>
+          <div class="w-full h-2 bg-black/20 rounded-full overflow-hidden">
+            <div id="hero-progress-bar" class="h-full bg-white rounded-full transition-all duration-500" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Carte Check-in Forme & Santé du jour (Feu Tricolore) -->
+      <div class="apple-card p-5 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-3">
+            <div id="checkin-zone-icon" class="w-10 h-10 rounded-2xl bg-orange-100 text-capCoral flex items-center justify-center text-lg font-bold shrink-0">
+              🦶
+            </div>
+            <div>
+              <h3 class="font-extrabold text-gray-900 text-base leading-tight">Check-in Forme & Santé</h3>
+              <p id="checkin-zone-subtitle" class="text-xs text-iosGray">Suivi quotidien & adaptation</p>
+            </div>
+          </div>
+          <span id="checkin-saved-pill" class="hidden text-[11px] font-bold bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-full shrink-0">
+            Enregistré ✓
+          </span>
+        </div>
+
+        <!-- Curseur 1 : Douleur / Gêne ou Fatigue -->
+        <div class="space-y-1.5">
+          <div class="flex justify-between text-xs">
+            <label id="label-slider-pain" for="checkin-pain" class="font-bold text-gray-700">Gêne / Douleur zone suivie</label>
+            <span id="val-checkin-pain" class="font-black text-capCoral">1 / 10</span>
+          </div>
+          <input id="checkin-pain" type="range" min="0" max="10" step="1" value="1" oninput="refreshTrafficLightUI()">
+          <div class="flex justify-between text-[10px] text-iosGray">
+            <span>0 • Aucune</span>
+            <span>5 • Modérée</span>
+            <span>10 • Vive</span>
+          </div>
+        </div>
+
+        <!-- Curseur 2 : Raideur matinale / Sensations -->
+        <div class="space-y-1.5">
+          <div class="flex justify-between text-xs">
+            <label id="label-slider-stiff" for="checkin-stiff" class="font-bold text-gray-700">Raideur matinale / Fatigue</label>
+            <span id="val-checkin-stiff" class="font-black text-capCoral">2 / 10</span>
+          </div>
+          <input id="checkin-stiff" type="range" min="0" max="10" step="1" value="2" oninput="refreshTrafficLightUI()">
+          <div class="flex justify-between text-[10px] text-iosGray">
+            <span>0 • Très souple</span>
+            <span>5 • Raide</span>
+            <span>10 • Bloquée</span>
+          </div>
+        </div>
+
+        <!-- Feu Tricolore calculé en direct -->
+        <div id="traffic-box" class="rounded-2xl p-3.5 border flex items-start gap-3 transition-colors">
+          <div id="traffic-dot" class="w-4 h-4 rounded-full mt-0.5 shrink-0"></div>
+          <div class="text-xs leading-relaxed">
+            <p id="traffic-title" class="font-extrabold text-sm"></p>
+            <p id="traffic-desc" class="mt-0.5 opacity-90"></p>
+          </div>
+        </div>
+
+        <button onclick="saveTodayCheckin()" class="w-full bg-gray-900 active:bg-gray-800 text-white font-bold text-sm py-3 rounded-xl transition touch-btn">
+          Enregistrer mon check-in du jour
+        </button>
+      </div>
+
+      <!-- Carte Prochaine Séance (avec adaptation Feu Tricolore en direct) -->
+      <div class="apple-card p-5 space-y-3 border-l-4 border-capCoral">
+        <div class="flex items-center justify-between gap-2">
+          <span id="next-session-meta" class="text-[11px] font-extrabold uppercase tracking-wider text-capCoral">Prochaine séance</span>
+          <span id="next-session-cat" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-iosBg text-gray-700">Endurance</span>
+        </div>
+
+        <h3 id="next-session-title" class="text-lg font-extrabold text-gray-900 leading-snug">Séance de course</h3>
+
+        <!-- Bandeau d'adaptation dynamique si Feu Orange ou Rouge -->
+        <div id="next-session-adaptation" class="hidden rounded-xl p-3 text-xs font-semibold leading-relaxed"></div>
+
+        <div class="flex flex-wrap gap-2 text-xs font-bold">
+          <span id="next-session-vol" class="bg-iosBg px-3 py-1.5 rounded-xl text-gray-800">⏱️ 30 min</span>
+          <span id="next-session-pace" class="bg-iosBg px-3 py-1.5 rounded-xl text-gray-800">👟 Allure douce</span>
+        </div>
+
+        <p id="next-session-steps" class="text-xs text-gray-600 leading-relaxed"></p>
+
+        <div class="bg-blue-50/70 border border-blue-100 rounded-xl p-3 text-[11px] text-blue-950 leading-relaxed">
+          <strong class="font-bold">💡 Conseil biomécanique :</strong> <span id="next-session-tip"></span>
+        </div>
+
+        <div class="pt-1 flex gap-2.5">
+          <button id="next-session-open-btn" onclick="openNextSessionModal()" class="flex-1 cap-gradient text-white font-extrabold text-sm py-3 px-4 rounded-xl shadow-xs active:opacity-90 transition touch-btn">
+            Préparer & Valider la séance
+          </button>
+          <button onclick="switchMainTab('program')" class="bg-iosBg active:bg-gray-200 text-gray-800 font-bold text-xs px-3.5 py-3 rounded-xl transition touch-btn">
+            Plan
+          </button>
+        </div>
+      </div>
+
+      <!-- Carte Accès Rapide : Routine Mobilité & Rééducation (6 min) + Streak -->
+      <div class="apple-card p-5 border-l-4 border-iosGreen space-y-3">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-600">Discipline & Prévention</span>
+            <h3 id="today-routine-title" class="text-base font-extrabold text-gray-900 mt-0.5">Routine Mobilité & Rééducation (6 min)</h3>
+            <p id="today-routine-desc" class="text-xs text-iosGray mt-0.5 leading-relaxed">3 exercices guidés de 2 min pour assouplir et renforcer votre zone cible.</p>
+          </div>
+          <div class="bg-amber-50 border border-amber-200/80 px-3 py-1.5 rounded-2xl text-center shrink-0">
+            <div class="text-base font-black text-amber-700 leading-none">🔥 <span id="today-streak-count">0</span>j</div>
+            <div class="text-[10px] font-bold text-amber-700/80 mt-0.5">Série</div>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <span id="today-routine-badge" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-amber-50 text-amber-800">À faire aujourd'hui</span>
+          <button onclick="switchMainTab('mobility'); startMobilityRoutine();" class="bg-emerald-500 active:bg-emerald-600 text-white font-extrabold text-xs px-4 py-3 rounded-xl shadow-xs transition touch-btn">
+            ▶ Lancer les 6 min
+          </button>
+        </div>
+      </div>
+
+    </section>
+
+
+    <!-- ========================================== -->
+    <!-- ONGLET 2 : PROGRAMME COMPLET               -->
+    <!-- ========================================== -->
+    <section id="tab-program" class="hidden animate-view space-y-4">
+
+      <div class="apple-card p-4 flex items-center justify-between gap-3">
+        <div>
+          <span id="prog-summary-phase" class="text-[11px] font-extrabold uppercase tracking-wider text-capCoral">Plan sur-mesure</span>
+          <h2 id="prog-summary-title" class="text-base font-extrabold text-gray-900">Vos semaines d'entraînement</h2>
+          <p id="prog-summary-sub" class="text-xs text-iosGray mt-0.5"></p>
+        </div>
+        <div class="text-right shrink-0">
+          <div id="prog-done-ratio" class="text-lg font-black text-gray-900">0/0</div>
+          <div class="text-[10px] font-bold uppercase text-iosGray">Séances</div>
+        </div>
+      </div>
+
+      <!-- Accordéon des semaines -->
+      <div id="program-weeks-list" class="space-y-3"></div>
+
+    </section>
+
+
+    <!-- ========================================== -->
+    <!-- ONGLET 3 : MOBILITÉ & SUIVI (6 MIN + KTW)  -->
+    <!-- ========================================== -->
+    <section id="tab-mobility" class="hidden animate-view space-y-4">
+
+      <!-- Lecteur Routine Guidée 6 minutes (3 x 2 min) -->
+      <div class="apple-card p-5 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <span id="mob-zone-badge" class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-600">Protocole Ciblé • 6 min</span>
+            <h2 id="mob-routine-heading" class="text-lg font-extrabold text-gray-900">Routine Mobilité & Stabilité</h2>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-extrabold bg-amber-50 text-amber-800 px-2.5 py-1 rounded-full">🔥 <span id="mob-streak-val">0</span>j</span>
+            <button onclick="toggleAudioPref()" id="mob-audio-btn" class="w-10 h-10 rounded-full bg-iosBg flex items-center justify-center text-base touch-btn" title="Son minuteur">
+              🔔
+            </button>
+          </div>
+        </div>
+
+        <!-- Barre des 3 étapes de 2 minutes -->
+        <div class="grid grid-cols-3 gap-2" id="mob-step-bars">
+          <div class="h-1.5 rounded-full bg-emerald-500"></div>
+          <div class="h-1.5 rounded-full bg-gray-200"></div>
+          <div class="h-1.5 rounded-full bg-gray-200"></div>
+        </div>
+
+        <!-- Carte Exercice Actif avec Minuteur Circulaire SVG -->
+        <div class="bg-iosBg rounded-2xl p-4 text-center space-y-3">
+          <div class="inline-flex items-center gap-1.5 bg-white px-3 py-1 rounded-full text-xs font-bold text-gray-700 shadow-2xs">
+            <span id="mob-step-counter">Exercice 1 / 3</span>
+            <span>•</span>
+            <span id="mob-step-focus" class="text-emerald-600">2 min</span>
+          </div>
+
+          <h3 id="mob-ex-title" class="text-base font-extrabold text-gray-900">Titre de l'exercice</h3>
+          <p id="mob-ex-instructions" class="text-xs text-gray-600 leading-relaxed max-w-sm mx-auto"></p>
+
+          <!-- Minuteur Circulaire SVG Animé -->
+          <div class="py-2 flex justify-center">
+            <div id="mob-circle-wrap" class="relative w-36 h-36 rounded-full bg-white shadow-xs flex items-center justify-center">
+              <svg class="w-36 h-36 -rotate-90" viewBox="0 0 120 120">
+                <circle cx="60" cy="60" r="52" stroke="#E5E5EA" stroke-width="8" fill="none" />
+                <circle id="mob-progress-ring" cx="60" cy="60" r="52" stroke="#34C759" stroke-width="8" stroke-linecap="round" fill="none" stroke-dasharray="326.7" stroke-dashoffset="0" class="transition-all duration-500" />
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center">
+                <span id="mob-timer-text" class="text-3xl font-black tabular-nums text-gray-900">02:00</span>
+                <span id="mob-timer-status" class="text-[10px] font-bold uppercase tracking-wider text-iosGray mt-0.5">Prêt</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Contrôles Tactiles -->
+          <div class="flex items-center justify-center gap-2.5">
+            <button onclick="prevMobilityStep()" class="px-3.5 py-2.5 rounded-xl bg-white text-gray-700 font-bold text-xs shadow-2xs active:bg-gray-100 touch-btn">
+              ◀ Préc.
+            </button>
+            <button id="mob-play-btn" onclick="toggleMobilityTimer()" class="px-6 py-2.5 rounded-xl bg-emerald-500 active:bg-emerald-600 text-white font-extrabold text-sm shadow-xs min-w-[136px] touch-btn">
+              ▶ Démarrer
+            </button>
+            <button onclick="nextMobilityStep()" class="px-3.5 py-2.5 rounded-xl bg-white text-gray-700 font-bold text-xs shadow-2xs active:bg-gray-100 touch-btn">
+              Suiv. ▶
+            </button>
+          </div>
+        </div>
+
+        <button onclick="markMobilityDoneToday()" class="w-full py-3 rounded-xl bg-emerald-50 active:bg-emerald-100 text-emerald-800 font-bold text-xs transition touch-btn">
+          ✓ Valider la routine de 6 min pour aujourd'hui (+1 jour de série)
+        </button>
+      </div>
+
+      <!-- Liste des 3 exercices du profil -->
+      <div class="apple-card p-5 space-y-3">
+        <h3 class="text-sm font-extrabold text-gray-900">Vos 3 exercices personnalisés (3 × 2 min)</h3>
+        <div id="mob-ex-list" class="divide-y divide-gray-100 text-xs"></div>
+      </div>
+
+      <!-- Suivi Chiffré : Test Genou-Mur (Cheville Droite vs Gauche en cm) -->
+      <div id="ktw-card" class="apple-card p-5 space-y-4">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <span id="ktw-priority-badge" class="text-[11px] font-extrabold uppercase tracking-wider text-iosBlue">Test Référence Coureur</span>
+            <h3 class="text-base font-extrabold text-gray-900 mt-0.5">Test Genou-Mur (Mobilité Cheville)</h3>
+            <p class="text-xs text-iosGray mt-1 leading-relaxed">
+              Pied face à un mur : mesurez la distance maximale (en cm) entre votre gros orteil et le mur lorsque votre genou touche le mur <strong>sans décoller le talon</strong>.
+            </p>
+          </div>
+          <span class="text-2xl shrink-0">📏</span>
+        </div>
+
+        <!-- Résumé Dernière Mesure & Asymétrie -->
+        <div class="grid grid-cols-3 gap-2 text-center bg-iosBg p-3.5 rounded-2xl">
+          <div>
+            <div class="text-[11px] text-iosGray font-semibold">Cheville Droite</div>
+            <div id="ktw-val-right" class="text-lg font-black text-capCoral">-- cm</div>
+          </div>
+          <div>
+            <div class="text-[11px] text-iosGray font-semibold">Cheville Gauche</div>
+            <div id="ktw-val-left" class="text-lg font-black text-gray-800">-- cm</div>
+          </div>
+          <div>
+            <div class="text-[11px] text-iosGray font-semibold">Asymétrie</div>
+            <div id="ktw-val-asym" class="text-lg font-black text-iosOrange">-- cm</div>
+          </div>
+        </div>
+
+        <!-- Saisie Nouvelle Mesure -->
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="ktw-in-right" class="block text-xs font-bold text-gray-700 mb-1">Droite (cm)</label>
+            <input id="ktw-in-right" type="number" step="0.5" min="0" max="25" placeholder="ex : 7.5" class="w-full bg-iosBg rounded-xl px-3.5 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-capCoral touch-btn">
+          </div>
+          <div>
+            <label for="ktw-in-left" class="block text-xs font-bold text-gray-700 mb-1">Gauche (cm)</label>
+            <input id="ktw-in-left" type="number" step="0.5" min="0" max="25" placeholder="ex : 10.5" class="w-full bg-iosBg rounded-xl px-3.5 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-capCoral touch-btn">
+          </div>
+        </div>
+
+        <button onclick="recordKneeToWall()" class="w-full bg-iosBlue active:bg-blue-600 text-white font-bold text-sm py-3 rounded-xl transition touch-btn">
+          Enregistrer la mesure Genou-Mur
+        </button>
+
+        <!-- Graphique SVG & Historique visuel des mesures -->
+        <div id="ktw-chart-box" class="w-full h-40 bg-iosBg rounded-2xl p-2 flex items-center justify-center"></div>
+        <div id="ktw-history-list" class="space-y-1.5 text-xs"></div>
+      </div>
+
+    </section>
+
+
+    <!-- ========================================== -->
+    <!-- ONGLET 4 : PROFIL & MULTI-PROFILS          -->
+    <!-- ========================================== -->
+    <section id="tab-profile" class="hidden animate-view space-y-4">
+
+      <!-- Carte Résumé du Profil Actif & Statistiques -->
+      <div class="apple-card p-5 space-y-4">
+        <div class="flex items-center gap-3.5">
+          <div id="prof-avatar" class="w-14 h-14 rounded-2xl cap-gradient text-white font-black text-xl flex items-center justify-center shadow-sm shrink-0">
+            C
+          </div>
+          <div class="min-w-0 flex-1">
+            <h2 id="prof-name" class="text-xl font-extrabold text-gray-900 truncate">Coureur</h2>
+            <p id="prof-event" class="text-xs font-semibold text-capCoral truncate"></p>
+            <p id="prof-health-tag" class="text-[11px] text-iosGray mt-0.5 truncate"></p>
+          </div>
+        </div>
+
+        <!-- Statistiques clés -->
+        <div class="grid grid-cols-3 gap-2 text-center bg-iosBg p-3.5 rounded-2xl">
+          <div>
+            <div id="stat-runs-done" class="text-lg font-black text-gray-900">0</div>
+            <div class="text-[10px] font-bold uppercase text-iosGray">Séances faites</div>
+          </div>
+          <div>
+            <div id="stat-routines-done" class="text-lg font-black text-emerald-600">0</div>
+            <div class="text-[10px] font-bold uppercase text-iosGray">Routines 6'</div>
+          </div>
+          <div>
+            <div id="stat-best-streak" class="text-lg font-black text-amber-600">0j</div>
+            <div class="text-[10px] font-bold uppercase text-iosGray">Meilleure série</div>
+          </div>
+        </div>
+
+        <!-- Allures d'entraînement calculées -->
+        <div class="space-y-2">
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-iosGray">Vos repères d'allures</h3>
+          <div id="prof-paces-grid" class="grid grid-cols-1 gap-2 text-xs"></div>
+        </div>
+
+        <button onclick="openEditActiveProfile()" class="w-full bg-gray-900 active:bg-gray-800 text-white font-bold text-xs py-3 px-4 rounded-xl transition touch-btn">
+          ✏️ Modifier mes paramètres & recalculer le programme
+        </button>
+      </div>
+
+      <!-- Sélecteur Multi-Profils (Basculer ou Créer un nouveau coureur / objectif) -->
+      <div class="apple-card p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-extrabold text-gray-900">Profils & Objectifs sur cet appareil</h3>
+          <span id="prof-total-count" class="text-xs font-bold text-iosGray">1 profil</span>
+        </div>
+
+        <div id="profiles-switcher-list" class="space-y-2"></div>
+
+        <button onclick="startNewProfileWizard()" class="w-full cap-gradient-soft text-capCoral border border-capCoral/25 font-extrabold text-xs py-3 px-4 rounded-xl active:opacity-80 transition touch-btn">
+          + Ajouter un coureur / nouvel objectif
+        </button>
+      </div>
+
+      <!-- Sauvegarde, Restauration & Réglages -->
+      <div class="apple-card p-5 space-y-3">
+        <h3 class="text-sm font-extrabold text-gray-900">Réglages & Sauvegarde Locale</h3>
+        <p class="text-xs text-iosGray leading-relaxed">
+          Vos profils, séances et mesures sont enregistrés localement sur votre téléphone. Exportez ou copiez vos données à tout moment.
+        </p>
+
+        <div class="grid grid-cols-2 gap-2.5 pt-1">
+          <button onclick="exportAllDataJSON()" class="bg-iosBg active:bg-gray-200 text-gray-800 font-bold text-xs py-3 px-3 rounded-xl transition touch-btn">
+            📤 Exporter JSON
+          </button>
+          <label class="bg-iosBg active:bg-gray-200 text-gray-800 font-bold text-xs py-3 px-3 rounded-xl text-center cursor-pointer flex items-center justify-center transition touch-btn">
+            📥 Importer JSON
+            <input type="file" accept=".json" onchange="importAllDataJSON(event)" class="hidden">
+          </label>
+        </div>
+
+        <button onclick="copyBackupToClipboard()" class="w-full bg-iosBg active:bg-gray-200 text-gray-700 font-bold text-xs py-3 rounded-xl transition touch-btn">
+          📋 Copier la sauvegarde JSON dans le presse-papiers
+        </button>
+
+        <!-- Lien discret pour réafficher l'aide d'installation iPhone -->
+        <div class="pt-2 border-t border-gray-100 flex flex-col gap-2">
+          <button onclick="restoreIphoneGuideButton()" class="text-left text-xs font-semibold text-iosBlue active:opacity-70 py-1.5">
+            📱 Réafficher l'aide d'installation iPhone
+          </button>
+
+          <button id="delete-profile-btn" onclick="handleDeleteActiveProfile()" class="hidden w-full border border-orange-200 text-orange-700 bg-orange-50/50 font-bold text-xs py-2.5 rounded-xl transition touch-btn">
+            Supprimer uniquement ce profil
+          </button>
+
+          <button id="reset-all-btn" onclick="handleFullResetClick()" class="w-full border border-red-200 text-iosRed bg-red-50/50 active:bg-red-100 font-bold text-xs py-2.5 rounded-xl transition touch-btn">
+            Réinitialiser toutes les données de l'application
+          </button>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+
+  <!-- ========================================================= -->
+  <!-- BARRE DE NAVIGATION INFÉRIEURE (4 ONGLETS STYLE iOS)      -->
+  <!-- ========================================================= -->
+  <nav id="app-tabbar" class="hidden ios-tabbar fixed bottom-0 inset-x-0 z-30">
+    <div class="max-w-lg mx-auto grid grid-cols-4 pt-1.5 px-2">
+      <button onclick="switchMainTab('today')" id="nav-btn-today" class="flex flex-col items-center justify-center py-1 text-capCoral transition">
+        <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
+          <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+        </svg>
+        <span class="text-[10px] font-bold mt-0.5">Aujourd'hui</span>
+      </button>
+
+      <button onclick="switchMainTab('program')" id="nav-btn-program" class="flex flex-col items-center justify-center py-1 text-iosGray transition">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+          <rect x="3" y="4" width="18" height="18" rx="3"/>
+          <path stroke-linecap="round" d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/>
+        </svg>
+        <span class="text-[10px] font-bold mt-0.5">Programme</span>
+      </button>
+
+      <button onclick="switchMainTab('mobility')" id="nav-btn-mobility" class="flex flex-col items-center justify-center py-1 text-iosGray transition">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+        </svg>
+        <span class="text-[10px] font-bold mt-0.5">Mobilité & Suivi</span>
+      </button>
+
+      <button onclick="switchMainTab('profile')" id="nav-btn-profile" class="flex flex-col items-center justify-center py-1 text-iosGray transition">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+          <circle cx="12" cy="8" r="4"/>
+          <path stroke-linecap="round" d="M4 20c1.5-3.5 4.5-5.5 8-5.5s6.5 2 8 5.5"/>
+        </svg>
+        <span class="text-[10px] font-bold mt-0.5">Profil</span>
+      </button>
+    </div>
+  </nav>
+
+
+  <!-- ========================================================= -->
+  <!-- MODALE 1 : GUIDE INSTALLATION iPHONE ("J'AI COMPRIS")     -->
+  <!-- ========================================================= -->
+  <div id="install-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4">
+    <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-6 space-y-5 shadow-2xl animate-view">
+      <!-- En-tête avec nouveau logo Running + petite croix (fermer sans masquer) -->
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 rounded-[14px] cap-gradient shadow-md flex items-center justify-center shrink-0">
+            <svg class="w-7 h-7 text-white" viewBox="0 0 32 32" fill="none">
+              <path d="M2 25.5H13.5" stroke="white" stroke-opacity="0.55" stroke-width="2" stroke-linecap="round"/>
+              <path d="M2 18.5H7.5" stroke="white" stroke-opacity="0.6" stroke-width="2" stroke-linecap="round"/>
+              <circle cx="22.5" cy="6.5" r="2.7" fill="white"/>
+              <path d="M12.5 12.2L17.2 10.5L20.4 12.8L25.2 10.8" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M19.5 12.2L16.2 18.2L21.5 21.2L24.2 26.8" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M16.2 18.2L11.5 22.8L7.5 21.8" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div>
+            <h3 class="text-lg font-extrabold text-gray-900">Installer CapRun sur iPhone</h3>
+            <p class="text-xs text-iosGray">Icône plein écran sur votre écran d'accueil</p>
+          </div>
+        </div>
+        <!-- Petite croix : ferme simplement la modale SANS masquer définitivement l'encart -->
+        <button onclick="closeInstallModalOnly()" aria-label="Fermer" class="w-9 h-9 rounded-full bg-iosBg text-gray-600 font-bold flex items-center justify-center shrink-0 active:bg-gray-200">
+          ✕
+        </button>
+      </div>
+
+      <!-- 3 étapes claires Safari iOS -->
+      <div class="space-y-3 text-xs text-gray-700">
+        <div class="flex items-start gap-3 bg-iosBg p-3.5 rounded-2xl">
+          <div class="w-7 h-7 rounded-full cap-gradient text-white font-extrabold flex items-center justify-center shrink-0">1</div>
+          <div>
+            <p class="font-extrabold text-gray-900 text-sm">Touchez le bouton « Partager » dans Safari</p>
+            <p class="mt-0.5 text-iosGray leading-relaxed">En bas de l'écran de Safari (icône carré avec une flèche vers le haut).</p>
+          </div>
+        </div>
+
+        <div class="flex items-start gap-3 bg-iosBg p-3.5 rounded-2xl">
+          <div class="w-7 h-7 rounded-full cap-gradient text-white font-extrabold flex items-center justify-center shrink-0">2</div>
+          <div>
+            <p class="font-extrabold text-gray-900 text-sm">Choisissez « Sur l'écran d'accueil »</p>
+            <p class="mt-0.5 text-iosGray leading-relaxed">Faites défiler la feuille d'actions vers le bas puis touchez <strong>Sur l'écran d'accueil [+]</strong>.</p>
+          </div>
+        </div>
+
+        <div class="flex items-start gap-3 bg-iosBg p-3.5 rounded-2xl">
+          <div class="w-7 h-7 rounded-full cap-gradient text-white font-extrabold flex items-center justify-center shrink-0">3</div>
+          <div>
+            <p class="font-extrabold text-gray-900 text-sm">Appuyez sur « Ajouter »</p>
+            <p class="mt-0.5 text-iosGray leading-relaxed">Validez en haut à droite : l'application avec le nouveau logo running s'installe sur votre iPhone !</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bouton principal « J'ai compris » : masque définitivement le bouton iPhone en haut à droite -->
+      <button onclick="dismissInstallGuideForever()" class="w-full cap-gradient text-white font-extrabold text-sm py-3.5 rounded-2xl shadow-md active:opacity-90 transition touch-btn">
+        J'ai compris
+      </button>
+    </div>
+  </div>
+
+
+  <!-- ========================================================= -->
+  <!-- MODALE 2 : DÉTAIL SÉANCE, ÉCHAUFFEMENT 5 MIN & VALIDATION -->
+  <!-- ========================================================= -->
+  <div id="session-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4">
+    <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-6 space-y-4 shadow-2xl max-h-[92vh] overflow-y-auto animate-view">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <span id="mod-sess-meta" class="text-[11px] font-extrabold uppercase tracking-wider text-capCoral">Semaine 1 • Mardi</span>
+          <h3 id="mod-sess-title" class="text-lg font-extrabold text-gray-900 leading-snug">Titre de la séance</h3>
+        </div>
+        <button onclick="closeSessionModal()" class="w-9 h-9 rounded-full bg-iosBg text-gray-600 font-bold flex items-center justify-center shrink-0">✕</button>
+      </div>
+
+      <div class="flex flex-wrap gap-2 text-xs font-bold">
+        <span id="mod-sess-vol" class="bg-iosBg px-3 py-1.5 rounded-xl text-gray-800"></span>
+        <span id="mod-sess-pace" class="bg-iosBg px-3 py-1.5 rounded-xl text-gray-800"></span>
+      </div>
+
+      <div class="bg-iosBg p-3.5 rounded-2xl space-y-1.5 text-xs">
+        <p class="font-bold text-gray-900">Déroulement pas à pas :</p>
+        <p id="mod-sess-steps" class="text-gray-700 leading-relaxed"></p>
+      </div>
+
+      <!-- Bloc Échauffement Articulaire Ciblé 5 min (affiché si option active sur le profil) -->
+      <div id="mod-warmup-box" class="border border-emerald-200 bg-emerald-50/75 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">Étape 1 Obligatoire</span>
+            <h4 id="mod-warmup-title" class="text-sm font-extrabold text-gray-900">Échauffement Ciblé (5 min)</h4>
+          </div>
+          <span id="mod-warmup-clock" class="text-xl font-black tabular-nums text-emerald-700">05:00</span>
+        </div>
+
+        <p id="mod-warmup-exercises" class="text-xs text-emerald-950/85 leading-relaxed"></p>
+
+        <div class="flex flex-wrap gap-2">
+          <button id="mod-warmup-play-btn" onclick="toggleSessionWarmupTimer()" class="flex-1 bg-emerald-600 active:bg-emerald-700 text-white font-extrabold text-xs py-3 px-3 rounded-xl transition touch-btn">
+            ▶ Démarrer les 5 min
+          </button>
+          <button id="mod-warmup-skip-btn" onclick="handleAlreadyWarmedUpClick()" class="bg-white border border-emerald-200 text-emerald-800 font-bold text-xs py-3 px-3 rounded-xl transition touch-btn">
+            J'ai déjà fait mon échauffement
+          </button>
+        </div>
+      </div>
+
+      <!-- Bloc Validation RPE 1-10 + Note -->
+      <div id="mod-validation-area" class="space-y-3 pt-1">
+        <div class="space-y-1.5">
+          <div class="flex justify-between text-xs">
+            <label for="mod-rpe-slider" class="font-extrabold text-gray-800">Effort ressenti (RPE)</label>
+            <span id="mod-rpe-label" class="font-black text-capCoral">5 / 10 • Confortable</span>
+          </div>
+          <input id="mod-rpe-slider" type="range" min="1" max="10" step="1" value="5" oninput="updateModalRpeLabel(this.value)">
+          <div class="flex justify-between text-[10px] text-iosGray">
+            <span>1 • Très facile</span>
+            <span>5 • Modéré</span>
+            <span>10 • Maximal</span>
+          </div>
+        </div>
+
+        <input id="mod-sess-note" type="text" placeholder="Petite note (sensations, terrain, météo...)" class="w-full bg-iosBg rounded-xl px-3.5 py-3 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-capCoral touch-btn">
+
+        <div class="flex gap-2.5 pt-1">
+          <button id="mod-unvalidate-btn" onclick="unvalidateModalSession()" class="hidden px-4 py-3 rounded-xl bg-red-50 text-iosRed font-bold text-xs touch-btn">
+            Annuler validation
+          </button>
+          <button id="mod-validate-btn" onclick="validateModalSession()" class="flex-1 cap-gradient text-white font-extrabold text-sm py-3.5 rounded-xl shadow-sm transition touch-btn">
+            Valider la séance ✓
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ========================================================= -->
+  <!-- MOTEUR JAVASCRIPT COMPLET CAPRUN                          -->
+  <!-- ========================================================= -->
+  <script>
+    const APP_STORAGE_KEY = 'caprun_universal_data_v1';
+    const IOS_GUIDE_DISMISSED_KEY = 'caprun_ios_guide_dismissed';
+
+    const DAY_NAMES_SHORT = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+    const DAY_NAMES_FULL = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
+
+    // Protocoles de Santé, Échauffement 5 min, Routine Mobilité 3x2 min et Conseils Biomécaniques
+    const HEALTH_PROTOCOLS = {
+      none: {
+        label: 'Prévention globale coureur',
+        icon: '🛡️',
+        hasSide: false,
+        painSliderLabel: 'Fatigue musculaire générale',
+        stiffSliderLabel: 'Raideur matinale globale',
+        bioTip: 'Gardez les épaules basses, le regard à l\'horizon et une cadence fluide autour de 170-175 pas/min.',
+        warmup5Min: '1 min marche dynamique • 15 balancements de jambes avant/arrière • 12 squats poids du corps souples • 15 montées sur pointes dynamiques • 1 min trot très lent.',
+        routineTitle: 'Mobilité Globale du Coureur (6 min)',
+        exercises: [
+          {
+            title: 'Ouverture Hanches & Chevilles en Fente',
+            focus: 'Mobilité articulaire • 2 min',
+            instructions: 'En fente avant, avancez doucement le bassin et le genou avant au-dessus des orteils sans décoller le talon (60 sec jambe droite, puis 60 sec jambe gauche).'
+          },
+          {
+            title: 'Équilibre Unipodal & Gainage du Pied',
+            focus: 'Proprioception • 2 min',
+            instructions: 'Pied nu : tenez 60 sec sur le pied droit puis 60 sec sur le pied gauche, genou légèrement déverrouillé et arche plantaire tonique.'
+          },
+          {
+            title: 'Pont Fessier & Mollets Contrôlés',
+            focus: 'Renforcement préventif • 2 min',
+            instructions: 'Alternez 12 ponts fessiers au sol (maintien 2 sec en haut) puis debout 15 montées sur pointes lentes (descente en 3 secondes).'
+          }
+        ]
+      },
+      ankle: {
+        label: 'Cheville / Malléole',
+        icon: '🦶',
+        hasSide: true,
+        painSliderLabel: 'Douleur / Gêne Cheville & Malléole',
+        stiffSliderLabel: 'Raideur à la flexion au réveil',
+        bioTip: 'Privilégiez un terrain plat et régulier (évitez les dévers) avec une cadence légère (~175 pas/min) pour réduire la contrainte sur la malléole.',
+        warmup5Min: '15 cercles lents de cheville dans chaque sens • 12 flexions genou-mur souples sans décoller le talon • 15 montées sur pointes deux pieds • 2 min de marche active progressive.',
+        routineTitle: 'Protocole Cheville & Malléole Anti-Raideur (6 min)',
+        exercises: [
+          {
+            title: 'Fentes Genou-Mur Contrôlées (Dorsiflexion)',
+            focus: 'Gain d\'amplitude • 2 min',
+            instructions: 'Pied face au mur : avancez le genou dans l\'axe du 2e orteil vers le mur SANS décoller le talon. Tenez 3 sec en fin d\'amplitude indolore puis relâchez. Insistez sur le côté raide.'
+          },
+          {
+            title: 'Souplesse Soléaire & Cercles Articulaires',
+            focus: 'Dérouillage profond • 2 min',
+            instructions: '10 grands cercles lents dans chaque sens, puis debout mains au mur, pied arrière genou légèrement fléchi et talon collé au sol : maintenez 3 × 30 sec pour relâcher le soléaire.'
+          },
+          {
+            title: 'Proprioception Unipodale & Pointes Lentes',
+            focus: 'Stabilité malléole • 2 min',
+            instructions: '1 min d\'équilibre pied nu sans laisser la malléole s\'affaisser vers l\'intérieur, suivi de 15 montées sur pointes très lentes (montée 2 sec, descente freinée 3 sec).'
+          }
+        ]
+      },
+      knee: {
+        label: 'Genou (Rotule / Bandelette)',
+        icon: '🦵',
+        hasSide: true,
+        painSliderLabel: 'Sensibilité / Gêne au Genou',
+        stiffSliderLabel: 'Raideur articulaire / Quadriceps',
+        bioTip: 'Augmentez légèrement votre cadence (petits pas fréquents sous le centre de gravité) et évitez les descentes raides qui surchargent la rotule.',
+        warmup5Min: '1 min marche rapide • 12 ponts fessiers ou pas chassés d\'activation • 10 quarts de squat lents dans l\'axe • 10 fentes courtes contrôlées • 1 min trot doux.',
+        routineTitle: 'Protocole Stabilité Genou & Fessiers (6 min)',
+        exercises: [
+          {
+            title: 'Activation Moyen Fessier (Palourde / Abduction)',
+            focus: 'Alignement du genou • 2 min',
+            instructions: 'Allongé sur le côté genoux pliés (ou debout), ouvrez le genou supérieur lentement sans basculer le bassin : 60 sec à droite puis 60 sec à gauche.'
+          },
+          {
+            title: 'Chaise / Quarts de Squat Isométriques',
+            focus: 'Tolérance rotulienne • 2 min',
+            instructions: 'Dos contre un mur, genoux fléchis à 45-60° bien alignés au-dessus des 2e orteils : tenez 3 × 30 sec avec 10 sec de relâchement.'
+          },
+          {
+            title: 'Étirement Doux Quadriceps & Fléchisseurs Hanche',
+            focus: 'Relâchement tensions • 2 min',
+            instructions: 'Debout en équilibre, ramenez doucement le talon vers la fesse en gardant le bassin rétroversé : 2 × 30 sec de chaque côté sans cambrer.'
+          }
+        ]
+      },
+      calf: {
+        label: 'Mollet / Tendon d\'Achille / Tibia',
+        icon: '⚡',
+        hasSide: true,
+        painSliderLabel: 'Sensibilité Tendon d\'Achille / Tibia',
+        stiffSliderLabel: 'Raideur matinale aux premiers pas',
+        bioTip: 'Courez sur surface souple si possible, évitez d\'attaquer trop fort sur l\'avant-pied à froid et gardez une foulée rasante économique.',
+        warmup5Min: '20 déroulés talon-pointe sur place • 15 montées sur pointes lentes sur deux pieds (genoux tendus puis fléchis) • 10 flexions genou-mur • 2 min marche active.',
+        routineTitle: 'Protocole Tendon d\'Achille, Soléaire & Tibia (6 min)',
+        exercises: [
+          {
+            title: 'Maintien Isométrique & Excentrique Mollets',
+            focus: 'Renforcement tendineux • 2 min',
+            instructions: 'Montez sur les deux pointes de pieds, tenez 3 sec en haut, puis redescendez très lentement en 4 sec. Faites 1 min jambes tendues + 1 min genoux légèrement fléchis.'
+          },
+          {
+            title: 'Mobilité Genou-Mur & Relâchement Soléaire',
+            focus: 'Souplesse chaîne postérieure • 2 min',
+            instructions: 'Alternez 12 flexions douces genou-mur sans décoller le talon (sans aller dans la douleur) pour libérer la flexion dorsale.'
+          },
+          {
+            title: 'Marche sur Talons & Renforcement Tibial',
+            focus: 'Protection périoste • 2 min',
+            instructions: 'Dos au mur, talons à 20 cm du mur : relevez lentement les pointes de pieds vers les tibias (2 sec en haut, descente lente) pendant 2 séries de 45 sec.'
+          }
+        ]
+      },
+      hip: {
+        label: 'Hanche / Bas du dos',
+        icon: '🧘',
+        hasSide: false,
+        painSliderLabel: 'Gêne Hanche / Bas du dos',
+        stiffSliderLabel: 'Raideur bassin & lombaires',
+        bioTip: 'Grandissez-vous en courant (« fil au sommet du crâne ») avec un léger gainage abdominal pour éviter de vous asseoir dans la foulée.',
+        warmup5Min: '10 bascules douces du bassin • 10 fentes dynamiques ouverture psoas • 12 balancements de jambe latéraux • 12 ponts fessiers • 1 min marche tonique.',
+        routineTitle: 'Protocole Déverrouillage Hanches & Lombaires (6 min)',
+        exercises: [
+          {
+            title: 'Fente Basse d\'Ouverture du Psoas',
+            focus: 'Libération bassin • 2 min',
+            instructions: 'Un genou au sol (sur tapis/coussin), rentrez légèrement le nombril (rétroversion du bassin) et avancez de quelques centimètres : 60 sec à droite puis 60 sec à gauche.'
+          },
+          {
+            title: 'Dos Rond / Dos Creux & Rotation Thoracique',
+            focus: 'Souplesse colonne • 2 min',
+            instructions: 'À quatre pattes, enchaînez lentement 12 mouvements chat-vache au rythme de la respiration pour délier toute la région lombaire.'
+          },
+          {
+            title: 'Pont Fessier Gainé & Bird-Dog',
+            focus: 'Stabilité lombo-pelvienne • 2 min',
+            instructions: '1 min de ponts fessiers lents au sol, suivi d\'1 min à quatre pattes en tendant bras opposé et jambe opposée sans creuser le dos.'
+          }
+        ]
+      }
+    };
+
+    // =========================================================
+    // 1. GÉNÉRATION DYNAMIQUE DE L'ICÔNE PNG 180x180 POUR iPHONE
+    // =========================================================
+    function generateDynamicRunningIcons() {
+      try {
+        const canvas = document.getElementById('icon-generator-canvas');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        const W = 180, H = 180;
+
+        // Fond dégradé corail (#FF5A36) -> rose athlétique (#E62E5C)
+        const grad = ctx.createLinearGradient(0, 0, W, H);
+        grad.addColorStop(0, '#FF5A36');
+        grad.addColorStop(1, '#E62E5C');
+
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, W, H);
+
+        // Halo lumineux subtil en haut à gauche
+        const glow = ctx.createRadialGradient(35, 30, 5, 35, 30, 120);
+        glow.addColorStop(0, 'rgba(255,255,255,0.22)');
+        glow.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, W, H);
+
+        // Dessin vectoriel mis à l'échelle (grille 32x32 -> 180x180)
+        const s = 180 / 32;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        // Lignes de vitesse / piste
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.lineWidth = 2.1 * s;
+        ctx.beginPath();
+        ctx.moveTo(3.2 * s, 24.8 * s);
+        ctx.lineTo(13.5 * s, 24.8 * s);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.lineWidth = 1.8 * s;
+        ctx.beginPath();
+        ctx.moveTo(5.5 * s, 28 * s);
+        ctx.lineTo(19.5 * s, 28 * s);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+        ctx.lineWidth = 2.0 * s;
+        ctx.beginPath();
+        ctx.moveTo(3.2 * s, 18.2 * s);
+        ctx.lineTo(8.2 * s, 18.2 * s);
+        ctx.stroke();
+
+        // Tête du coureur
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(22.2 * s, 7.2 * s, 2.7 * s, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Bras du coureur
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2.4 * s;
+        ctx.beginPath();
+        ctx.moveTo(12.5 * s, 12.6 * s);
+        ctx.lineTo(17.2 * s, 10.8 * s);
+        ctx.lineTo(20.4 * s, 13.0 * s);
+        ctx.lineTo(25.2 * s, 11.0 * s);
+        ctx.stroke();
+
+        // Torse & jambe avant en poussée
+        ctx.lineWidth = 2.6 * s;
+        ctx.beginPath();
+        ctx.moveTo(19.4 * s, 12.4 * s);
+        ctx.lineTo(16.2 * s, 18.2 * s);
+        ctx.lineTo(21.4 * s, 21.2 * s);
+        ctx.lineTo(24.0 * s, 26.6 * s);
+        ctx.stroke();
+
+        // Jambe arrière en foulée aérienne
+        ctx.beginPath();
+        ctx.moveTo(16.2 * s, 18.2 * s);
+        ctx.lineTo(11.5 * s, 22.6 * s);
+        ctx.lineTo(7.8 * s, 21.6 * s);
+        ctx.stroke();
+
+        const pngDataUrl = canvas.toDataURL('image/png');
+        const appleLink = document.getElementById('dynamic-apple-icon');
+        const favLink = document.getElementById('dynamic-favicon');
+        if (appleLink) appleLink.href = pngDataUrl;
+        if (favLink) favLink.href = pngDataUrl;
+      } catch (err) {
+        // Silencieux en cas de restriction canvas
+      }
+    }
+
+    // =========================================================
+    // 2. GESTION DU BOUTON « iPhone » & PERSISTANCE DÉFINITIVE
+    // =========================================================
+    function syncIphoneGuideButtonVisibility() {
+      const btn = document.getElementById('iphone-guide-btn');
+      if (!btn) return;
+      const isDismissed = localStorage.getItem(IOS_GUIDE_DISMISSED_KEY) === 'true';
+      if (isDismissed) {
+        btn.classList.add('hidden');
+        btn.classList.remove('flex');
+      } else {
+        btn.classList.remove('hidden');
+        btn.classList.add('flex');
+      }
+    }
+
+    function openInstallModal() {
+      const m = document.getElementById('install-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    // Fermeture via la petite croix en haut à droite (ferme sans masquer définitivement)
+    function closeInstallModalOnly() {
+      const m = document.getElementById('install-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    // Clic sur « J'ai compris » : enregistre "true" et fait disparaître immédiatement et définitivement l'encart
+    function dismissInstallGuideForever() {
+      try {
+        localStorage.setItem(IOS_GUIDE_DISMISSED_KEY, 'true');
+      } catch (e) {}
+      closeInstallModalOnly();
+      syncIphoneGuideButtonVisibility();
+      showToast('Astuce enregistrée ! Bon entraînement sur CapRun.', '📱');
+    }
+
+    // Lien discret dans Profil > Réglages pour réafficher l'aide si souhaité
+    function restoreIphoneGuideButton() {
+      try {
+        localStorage.removeItem(IOS_GUIDE_DISMISSED_KEY);
+      } catch (e) {}
+      syncIphoneGuideButtonVisibility();
+      openInstallModal();
+    }
+
+    // =========================================================
+    // 3. ÉTAT GLOBAL, STOCKAGE LOCAL & UTILITAIRES AUDIO/DATES
+    // =========================================================
+    function getInitialAppData() {
+      return {
+        activeProfileId: null,
+        soundEnabled: true,
+        profiles: []
+      };
+    }
+
+    let appData = loadAppData();
+
+    function loadAppData() {
+      try {
+        const raw = localStorage.getItem(APP_STORAGE_KEY);
+        if (!raw) return getInitialAppData();
+        const parsed = JSON.parse(raw);
+        if (!parsed || !Array.isArray(parsed.profiles)) return getInitialAppData();
+        return { ...getInitialAppData(), ...parsed };
+      } catch (e) {
+        return getInitialAppData();
+      }
+    }
+
+    function saveAppData() {
+      try {
+        localStorage.setItem(APP_STORAGE_KEY, JSON.stringify(appData));
+      } catch (e) {
+        showToast('Espace de stockage local saturé ou restreint.', '⚠️');
+      }
+    }
+
+    function getActiveProfile() {
+      if (!appData.profiles.length) return null;
+      return appData.profiles.find(p => p.id === appData.activeProfileId) || appData.profiles[0];
+    }
+
+    function getTodayISO() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function addDaysISO(baseDate, days) {
+      const d = new Date(baseDate);
+      d.setDate(d.getDate() + days);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function formatPace(secPerKm) {
+      const rounded = Math.round(secPerKm);
+      const m = Math.floor(rounded / 60);
+      const s = rounded % 60;
+      return `${m}'${String(s).padStart(2, '0')}"/km`;
+    }
+
+    function formatMMSS(sec) {
+      const m = Math.floor(Math.max(0, sec) / 60);
+      const s = Math.max(0, sec) % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function showToast(msg, icon = '✅') {
+      const el = document.getElementById('ios-toast');
+      document.getElementById('toast-msg').textContent = msg;
+      document.getElementById('toast-icon').textContent = icon;
+      el.classList.remove('opacity-0', '-translate-y-3');
+      el.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(window._capToastTimer);
+      window._capToastTimer = setTimeout(() => {
+        el.classList.remove('opacity-100', 'translate-y-0');
+        el.classList.add('opacity-0', '-translate-y-3');
+      }, 2800);
+    }
+
+    // Sons doux via Web Audio API native (zéro dépendance externe)
+    let webAudioCtx = null;
+    function playGentleTone(freq = 660, durationMs = 140) {
+      if (!appData.soundEnabled) return;
+      try {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        if (!webAudioCtx) webAudioCtx = new AudioContextClass();
+        if (webAudioCtx.state === 'suspended') webAudioCtx.resume();
+
+        const osc = webAudioCtx.createOscillator();
+        const gain = webAudioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, webAudioCtx.currentTime);
+
+        gain.gain.setValueAtTime(0.001, webAudioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.14, webAudioCtx.currentTime + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, webAudioCtx.currentTime + durationMs / 1000);
+
+        osc.connect(gain);
+        gain.connect(webAudioCtx.destination);
+        osc.start();
+        osc.stop(webAudioCtx.currentTime + durationMs / 1000 + 0.02);
+      } catch (e) {}
+    }
+
+    // =========================================================
+    // 4. ASSISTANT DE CRÉATION / ÉDITION DE PROFIL (4 ÉTAPES)
+    // =========================================================
+    let wizardState = {
+      editingProfileId: null,
+      step: 1,
+      name: '',
+      eventName: '',
+      distanceType: '10k',
+      distanceKm: 10,
+      eventDate: '',
+      planWeeks: 10,
+      level: 'beginner',
+      currentKm: 2,
+      ambition: 'finish',
+      targetHours: 0,
+      targetMins: 58,
+      sessionsPerWeek: 3,
+      preferredDays: [1, 3, 6], // Mar, Jeu, Dim
+      healthZone: 'none',
+      healthSide: 'right',
+      mandatoryWarmup: true
+    };
+
+    function getDefaultEventDateISO() {
+      // Pré-rempli à environ +10-12 semaines (Mars 2027)
+      return addDaysISO(new Date(), 77);
+    }
+
+    function computeWeeksUntil(dateStr) {
+      if (!dateStr) return 10;
+      const now = new Date();
+      now.setHours(0, 0, 0, 0);
+      const target = new Date(dateStr + 'T09:00:00');
+      const diffDays = Math.ceil((target - now) / (1000 * 60 * 60 * 24));
+      const rawWeeks = Math.ceil(diffDays / 7);
+      return Math.min(24, Math.max(3, rawWeeks || 10));
+    }
+
+    function startNewProfileWizard() {
+      wizardState = {
+        editingProfileId: null,
+        step: 1,
+        name: '',
+        eventName: '',
+        distanceType: '10k',
+        distanceKm: 10,
+        eventDate: getDefaultEventDateISO(),
+        planWeeks: 11,
+        level: 'beginner',
+        currentKm: 2,
+        ambition: 'finish',
+        targetHours: 0,
+        targetMins: 58,
+        sessionsPerWeek: 3,
+        preferredDays: [1, 3, 6],
+        healthZone: 'none',
+        healthSide: 'right',
+        mandatoryWarmup: false
+      };
+      openWizardScreen();
+    }
+
+    function openEditActiveProfile() {
+      const p = getActiveProfile();
+      if (!p) return;
+      wizardState = {
+        editingProfileId: p.id,
+        step: 1,
+        name: p.name,
+        eventName: p.eventName,
+        distanceType: p.distanceType,
+        distanceKm: p.distanceKm,
+        eventDate: p.eventDate,
+        planWeeks: p.planWeeks,
+        level: p.level,
+        currentKm: p.currentKm,
+        ambition: p.ambition,
+        targetHours: p.targetHours || 0,
+        targetMins: p.targetMins || 58,
+        sessionsPerWeek: p.sessionsPerWeek,
+        preferredDays: [...p.preferredDays],
+        healthZone: p.healthZone,
+        healthSide: p.healthSide || 'right',
+        mandatoryWarmup: !!p.mandatoryWarmup
+      };
+      openWizardScreen();
+    }
+
+    function openWizardScreen() {
+      document.getElementById('app-main').classList.add('hidden');
+      document.getElementById('app-tabbar').classList.add('hidden');
+      document.getElementById('onboarding-screen').classList.remove('hidden');
+
+      document.getElementById('header-subtitle').textContent = 'CapRun • Configuration';
+      document.getElementById('header-title').textContent = wizardState.editingProfileId ? 'Modifier mon profil' : 'Nouveau Profil';
+
+      // Bouton Annuler visible uniquement s'il existe déjà au moins un profil
+      const cancelBtn = document.getElementById('wiz-cancel-btn');
+      if (appData.profiles.length > 0) {
+        cancelBtn.classList.remove('hidden');
+      } else {
+        cancelBtn.classList.add('hidden');
+      }
+
+      // Hydrater les champs HTML avec wizardState
+      document.getElementById('wiz-name').value = wizardState.name;
+      document.getElementById('wiz-event-name').value = wizardState.eventName;
+      document.getElementById('wiz-event-date').value = wizardState.eventDate;
+      document.getElementById('wiz-current-km').value = wizardState.currentKm;
+      document.getElementById('wiz-current-km-val').textContent = `${wizardState.currentKm} km`;
+      document.getElementById('wiz-target-hours').value = wizardState.targetHours;
+      document.getElementById('wiz-target-mins').value = wizardState.targetMins;
+      document.getElementById('wiz-mandatory-warmup').checked = wizardState.mandatoryWarmup;
+
+      selectWizardDistanceType(wizardState.distanceType, wizardState.distanceKm, true);
+      updateWizardWeeksPreview();
+      selectWizardLevel(wizardState.level);
+      selectWizardAmbition(wizardState.ambition);
+      selectWizardFreq(wizardState.sessionsPerWeek, true);
+      renderWizardDaysUI();
+      selectWizardHealthZone(wizardState.healthZone, true);
+      selectWizardSide(wizardState.healthSide);
+
+      renderWizardStep();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function cancelWizard() {
+      if (appData.profiles.length === 0) return;
+      document.getElementById('onboarding-screen').classList.add('hidden');
+      document.getElementById('app-main').classList.remove('hidden');
+      document.getElementById('app-tabbar').classList.remove('hidden');
+      switchMainTab('today');
+    }
+
+    function renderWizardStep() {
+      const s = wizardState.step;
+      const meta = {
+        1: { title: 'Le Coureur & son Événement', desc: 'Indiquez votre prénom, votre course et la date visée.' },
+        2: { title: 'Niveau & Objectif', desc: 'Pour calibrer la progressivité et vos allures d\'entraînement.' },
+        3: { title: 'Organisation Hebdomadaire', desc: 'Choisissez votre rythme idéal chaque semaine.' },
+        4: { title: 'Santé, Prévention & Zone à protéger', desc: 'Personnalisez l\'échauffement, la routine 6 min et le Feu Tricolore.' }
+      }[s];
+
+      document.getElementById('wiz-step-badge').textContent = `Étape ${s} sur 4`;
+      document.getElementById('wiz-title').textContent = meta.title;
+      document.getElementById('wiz-desc').textContent = meta.desc;
+
+      for (let i = 1; i <= 4; i++) {
+        document.getElementById(`wiz-step-${i}`).classList.toggle('hidden', i !== s);
+        document.getElementById(`wiz-bar-${i}`).className = i <= s
+          ? 'h-1.5 rounded-full cap-gradient transition-all'
+          : 'h-1.5 rounded-full bg-gray-200 transition-all';
+      }
+
+      document.getElementById('wiz-prev-btn').classList.toggle('hidden', s === 1);
+      const nextBtn = document.getElementById('wiz-next-btn');
+      if (s === 4) {
+        nextBtn.textContent = wizardState.editingProfileId
+          ? 'Mettre à jour & Recalculer mon programme ✓'
+          : 'Créer mon profil & Générer mon programme 🚀';
+      } else {
+        nextBtn.textContent = 'Continuer →';
+      }
+    }
+
+    function selectWizardDistanceType(type, defaultKm, keepExistingKm = false) {
+      wizardState.distanceType = type;
+      if (!keepExistingKm) {
+        wizardState.distanceKm = defaultKm;
+      }
+
+      document.querySelectorAll('.dist-card').forEach(btn => {
+        const active = btn.dataset.dtype === type;
+        btn.className = active
+          ? 'dist-card p-3 rounded-2xl border-2 border-capCoral bg-orange-50/70 text-gray-900 text-left transition touch-btn'
+          : 'dist-card p-3 rounded-2xl border border-gray-200 bg-white text-gray-700 text-left transition touch-btn';
+      });
+
+      const customBox = document.getElementById('wiz-custom-dist-box');
+      const slider = document.getElementById('wiz-custom-dist-slider');
+      if (type === 'relay' || type === 'custom') {
+        customBox.classList.remove('hidden');
+        document.getElementById('wiz-custom-dist-label').textContent = type === 'relay'
+          ? 'Distance de votre relais'
+          : 'Distance personnalisée';
+        slider.value = wizardState.distanceKm;
+        document.getElementById('wiz-custom-dist-val').textContent = `${wizardState.distanceKm} km`;
+      } else {
+        customBox.classList.add('hidden');
+      }
+
+      // Ajuster une estimation chrono réaliste si l'utilisateur change de distance
+      if (!keepExistingKm) {
+        const estMinutes = Math.round(wizardState.distanceKm * 5.8);
+        wizardState.targetHours = Math.floor(estMinutes / 60);
+        wizardState.targetMins = estMinutes % 60;
+        document.getElementById('wiz-target-hours').value = wizardState.targetHours;
+        document.getElementById('wiz-target-mins').value = wizardState.targetMins;
+      }
+      updateLivePacePreview();
+    }
+
+    function onCustomDistInput(val) {
+      wizardState.distanceKm = parseFloat(val);
+      document.getElementById('wiz-custom-dist-val').textContent = `${wizardState.distanceKm} km`;
+      updateLivePacePreview();
+    }
+
+    function updateWizardWeeksPreview() {
+      const dateVal = document.getElementById('wiz-event-date').value;
+      wizardState.eventDate = dateVal;
+      const now = new Date();
+      now.setHours(0, 0, 0, 0);
+      const target = new Date(dateVal + 'T09:00:00');
+      const rawWeeks = Math.ceil((target - now) / (1000 * 60 * 60 * 24 * 7));
+      const clamped = computeWeeksUntil(dateVal);
+      wizardState.planWeeks = clamped;
+
+      document.getElementById('wiz-weeks-badge').textContent = `Durée du plan : ${clamped} semaines`;
+      const hint = document.getElementById('wiz-date-hint');
+      if (rawWeeks < 3) {
+        hint.textContent = 'Date proche : un programme express de 3 semaines avec affûtage sera généré.';
+      } else if (rawWeeks > 24) {
+        hint.textContent = 'Événement lointain : plan structuré sur 24 semaines progressives.';
+      } else {
+        hint.textContent = `Préparation idéale découpée en 3 phases progressives sur ${clamped} semaines.`;
+      }
+    }
+
+    function selectWizardLevel(lvl) {
+      wizardState.level = lvl;
+      document.querySelectorAll('.lvl-card').forEach(btn => {
+        const active = btn.dataset.level === lvl;
+        btn.className = active
+          ? 'lvl-card w-full p-3.5 rounded-2xl border-2 border-capCoral bg-orange-50/60 text-left transition flex items-start gap-3 touch-btn'
+          : 'lvl-card w-full p-3.5 rounded-2xl border border-gray-200 bg-white text-left transition flex items-start gap-3 touch-btn';
+      });
+    }
+
+    function selectWizardAmbition(amb) {
+      wizardState.ambition = amb;
+      const fBtn = document.getElementById('amb-finish-btn');
+      const tBtn = document.getElementById('amb-time-btn');
+      fBtn.className = amb === 'finish'
+        ? 'p-3.5 rounded-2xl border-2 border-capCoral bg-orange-50/60 text-gray-900 text-left transition touch-btn'
+        : 'p-3.5 rounded-2xl border border-gray-200 bg-white text-gray-700 text-left transition touch-btn';
+      tBtn.className = amb === 'time'
+        ? 'p-3.5 rounded-2xl border-2 border-capCoral bg-orange-50/60 text-gray-900 text-left transition touch-btn'
+        : 'p-3.5 rounded-2xl border border-gray-200 bg-white text-gray-700 text-left transition touch-btn';
+
+      document.getElementById('wiz-chrono-box').classList.toggle('hidden', amb !== 'time');
+      updateLivePacePreview();
+    }
+
+    function computeProfilePaces(profileLike) {
+      if (profileLike.ambition === 'time') {
+        const totalSec = ((parseInt(profileLike.targetHours, 10) || 0) * 3600) + ((parseInt(profileLike.targetMins, 10) || 0) * 60);
+        const safeSec = Math.max(600, totalSec);
+        const targetSecPerKm = Math.min(600, Math.max(180, safeSec / Math.max(1, profileLike.distanceKm)));
+        const efSec = targetSecPerKm + 55;
+        const activeSec = targetSecPerKm + 20;
+        return {
+          hasChrono: true,
+          targetPace: formatPace(targetSecPerKm),
+          efPace: `${formatPace(efSec - 10)} à ${formatPace(efSec + 15)}`,
+          activePace: formatPace(activeSec),
+          specificPace: formatPace(targetSecPerKm)
+        };
+      }
+      // Repères basés sur les sensations si objectif "Finir sereinement"
+      const baseEf = profileLike.level === 'advanced' ? "5'30\" à 6'00\"/km" : profileLike.level === 'intermediate' ? "6'00\" à 6'40\"/km" : "Allure conversationnelle facile";
+      return {
+        hasChrono: false,
+        targetPace: 'Allure plaisir régulière',
+        efPace: `${baseEf} (aisance respiratoire)`,
+        activePace: 'Trot tonique confortable (phrase courte possible)',
+        specificPace: 'Allure cible événement détendue'
+      };
+    }
+
+    function updateLivePacePreview() {
+      wizardState.targetHours = parseInt(document.getElementById('wiz-target-hours').value, 10) || 0;
+      wizardState.targetMins = parseInt(document.getElementById('wiz-target-mins').value, 10) || 0;
+      const paces = computeProfilePaces(wizardState);
+      const box = document.getElementById('wiz-pace-preview');
+      box.innerHTML = `
+        <div class="flex justify-between"><span class="text-iosGray">Allure cible (${wizardState.distanceKm} km) :</span><strong class="text-capCoral">${paces.targetPace}</strong></div>
+        <div class="flex justify-between"><span class="text-iosGray">Endurance douce (EF) :</span><strong class="text-gray-800">${paces.efPace}</strong></div>
+        <div class="flex justify-between"><span class="text-iosGray">Endurance active :</span><strong class="text-gray-800">${paces.activePace}</strong></div>
+      `;
+    }
+
+    function selectWizardFreq(freq, keepDays = false) {
+      wizardState.sessionsPerWeek = freq;
+      [2, 3, 4].forEach(n => {
+        const btn = document.getElementById(`freq-btn-${n}`);
+        btn.className = n === freq
+          ? 'p-3.5 rounded-2xl border-2 border-capCoral bg-orange-50/70 text-capCoral text-center transition touch-btn'
+          : 'p-3.5 rounded-2xl border border-gray-200 bg-white text-gray-700 text-center transition touch-btn';
+      });
+
+      if (!keepDays) {
+        const presets = {
+          2: [2, 6],       // Mer, Dim
+          3: [1, 3, 6],    // Mar, Jeu, Dim
+          4: [1, 3, 5, 6]  // Mar, Jeu, Sam, Dim
+        };
+        wizardState.preferredDays = [...presets[freq]];
+      }
+      renderWizardDaysUI();
+    }
+
+    function toggleWizardDay(dayIdx) {
+      const pos = wizardState.preferredDays.indexOf(dayIdx);
+      if (pos >= 0) {
+        if (wizardState.preferredDays.length > 1) {
+          wizardState.preferredDays.splice(pos, 1);
+        }
+      } else {
+        if (wizardState.preferredDays.length >= wizardState.sessionsPerWeek) {
+          // Remplacer le plus ancien jour coché pour garder une ergonomie fluide
+          wizardState.preferredDays.shift();
+        }
+        wizardState.preferredDays.push(dayIdx);
+      }
+      wizardState.preferredDays.sort((a, b) => a - b);
+      renderWizardDaysUI();
+    }
+
+    function renderWizardDaysUI() {
+      document.querySelectorAll('.day-pill').forEach(btn => {
+        const d = parseInt(btn.dataset.day, 10);
+        const active = wizardState.preferredDays.includes(d);
+        btn.className = active
+          ? 'day-pill py-3 rounded-xl font-extrabold text-xs border-2 border-capCoral cap-gradient text-white shadow-2xs transition touch-btn'
+          : 'day-pill py-3 rounded-xl font-bold text-xs border border-gray-200 bg-iosBg text-gray-700 transition touch-btn';
+      });
+      document.getElementById('wiz-days-count').textContent = `${wizardState.preferredDays.length} / ${wizardState.sessionsPerWeek} choisis`;
+    }
+
+    function selectWizardHealthZone(zone, keepWarmup = false) {
+      wizardState.healthZone = zone;
+      document.querySelectorAll('.hz-card').forEach(btn => {
+        const active = btn.dataset.hzone === zone;
+        btn.className = active
+          ? 'hz-card w-full p-3.5 rounded-2xl border-2 border-capCoral bg-orange-50/60 text-left transition flex items-start gap-3 touch-btn'
+          : 'hz-card w-full p-3.5 rounded-2xl border border-gray-200 bg-white text-left transition flex items-start gap-3 touch-btn';
+      });
+
+      const proto = HEALTH_PROTOCOLS[zone] || HEALTH_PROTOCOLS.none;
+      document.getElementById('wiz-side-box').classList.toggle('hidden', !proto.hasSide);
+
+      // Activer automatiquement l'échauffement 5 min obligatoire si une zone sensible est choisie
+      if (!keepWarmup) {
+        const shouldEnable = zone !== 'none';
+        wizardState.mandatoryWarmup = shouldEnable;
+        document.getElementById('wiz-mandatory-warmup').checked = shouldEnable;
+      }
+    }
+
+    function selectWizardSide(side) {
+      wizardState.healthSide = side;
+      ['right', 'left', 'both'].forEach(s => {
+        const btn = document.getElementById(`side-btn-${s}`);
+        btn.className = s === side
+          ? 'py-2.5 rounded-xl font-extrabold text-xs border-2 border-capCoral bg-white text-capCoral transition touch-btn'
+          : 'py-2.5 rounded-xl font-bold text-xs border border-gray-200 bg-white text-gray-600 transition touch-btn';
+      });
+    }
+
+    function wizardPrevStep() {
+      if (wizardState.step > 1) {
+        wizardState.step--;
+        renderWizardStep();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+
+    function wizardNextStep() {
+      if (wizardState.step === 1) {
+        const name = document.getElementById('wiz-name').value.trim();
+        const evName = document.getElementById('wiz-event-name').value.trim();
+        const evDate = document.getElementById('wiz-event-date').value;
+
+        if (!name) {
+          showToast('Indiquez votre prénom pour personnaliser votre espace.', '👋');
+          document.getElementById('wiz-name').focus();
+          return;
+        }
+        wizardState.name = name;
+        wizardState.eventName = evName || (wizardState.distanceType === 'relay' ? `Relais ${wizardState.distanceKm} km` : `Objectif ${wizardState.distanceKm} km`);
+        wizardState.eventDate = evDate || getDefaultEventDateISO();
+        wizardState.planWeeks = computeWeeksUntil(wizardState.eventDate);
+      }
+
+      if (wizardState.step === 2) {
+        wizardState.currentKm = parseInt(document.getElementById('wiz-current-km').value, 10) || 0;
+        wizardState.targetHours = parseInt(document.getElementById('wiz-target-hours').value, 10) || 0;
+        wizardState.targetMins = parseInt(document.getElementById('wiz-target-mins').value, 10) || 0;
+      }
+
+      if (wizardState.step === 3) {
+        // S'assurer que le nombre de jours correspond à la fréquence choisie
+        while (wizardState.preferredDays.length < wizardState.sessionsPerWeek) {
+          for (let d = 0; d < 7; d++) {
+            if (!wizardState.preferredDays.includes(d)) {
+              wizardState.preferredDays.push(d);
+              break;
+            }
+          }
+        }
+        wizardState.preferredDays.sort((a, b) => a - b);
+      }
+
+      if (wizardState.step < 4) {
+        wizardState.step++;
+        renderWizardStep();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+
+      // Étape 4 finale -> Création ou Mise à jour du profil et Génération du programme sur-mesure
+      wizardState.mandatoryWarmup = document.getElementById('wiz-mandatory-warmup').checked;
+      finalizeProfileAndGeneratePlan();
+    }
+
+    // =========================================================
+    // 5. MOTEUR DE GÉNÉRATION DE PROGRAMME D'ENTRAÎNEMENT
+    // =========================================================
+    function generateCustomTrainingPlan(profile) {
+      const totalWeeks = Math.min(24, Math.max(3, profile.planWeeks || 10));
+      const freq = profile.sessionsPerWeek || 3;
+      const days = profile.preferredDays && profile.preferredDays.length === freq
+        ? profile.preferredDays
+        : (freq === 2 ? [2, 6] : freq === 4 ? [1, 3, 5, 6] : [1, 3, 6]);
+
+      const paces = computeProfilePaces(profile);
+      const proto = HEALTH_PROTOCOLS[profile.healthZone] || HEALTH_PROTOCOLS.none;
+      const distTarget = profile.distanceKm;
+
+      // Découpage proportionnel en 3 phases
+      const taperWeeks = totalWeeks <= 4 ? 1 : 2;
+      const remaining = totalWeeks - taperWeeks;
+      const p1Weeks = Math.max(1, Math.round(remaining * 0.35));
+
+      // Pic de sortie longue (85-90% pour 5k/10k/Semi, plafonné à 31 km pour Marathon/Ultra)
+      const peakLongKm = distTarget >= 38
+        ? Math.min(32, Math.max(26, distTarget * 0.74))
+        : Math.max(4, Number((distTarget * 0.88).toFixed(1)));
+
+      const startLongKm = Math.max(
+        profile.level === 'beginner' ? 2.5 : 4,
+        Math.min(peakLongKm * 0.65, Math.max(2.5, profile.currentKm || 3))
+      );
+
+      const weeksPlan = [];
+
+      for (let w = 1; w <= totalWeeks; w++) {
+        let phaseNum = 2;
+        let phaseName = 'Phase 2 • Développement & Endurance';
+        if (w <= p1Weeks) {
+          phaseNum = 1;
+          phaseName = 'Phase 1 • Fondations & Mise en route';
+        } else if (w > totalWeeks - taperWeeks) {
+          phaseNum = 3;
+          phaseName = 'Phase 3 • Affûtage & Course';
+        }
+
+        // Semaine d'assimilation (-20%) toutes les 4 semaines hors affûtage
+        const isAssimilation = (phaseNum !== 3) && (w % 4 === 0) && (w < totalWeeks - 1);
+        const progressRatio = totalWeeks > taperWeeks
+          ? Math.min(1, Math.max(0, (w - 1) / Math.max(1, totalWeeks - taperWeeks - 1)))
+          : 1;
+
+        let longKm = startLongKm + (peakLongKm - startLongKm) * progressRatio;
+        if (isAssimilation) longKm *= 0.80;
+        if (phaseNum === 3) {
+          longKm = (w === totalWeeks) ? distTarget : peakLongKm * 0.62;
+        }
+        longKm = Math.max(2.5, Number(longKm.toFixed(1)));
+
+        const sessions = [];
+
+        for (let sIdx = 0; sIdx < freq; sIdx++) {
+          const dayIndex = days[sIdx] ?? ((sIdx * 2 + 1) % 7);
+          const dayLabel = DAY_NAMES_FULL[dayIndex];
+          const isLastSessionOfWeek = (sIdx === freq - 1);
+          const isRaceDay = (w === totalWeeks && isLastSessionOfWeek);
+          const sessId = `w${w}s${sIdx + 1}`;
+
+          if (isRaceDay) {
+            sessions.push({
+              id: sessId,
+              week: w,
+              dayLabel,
+              category: 'Course',
+              title: `🏆 JOUR J : ${profile.eventName} (${distTarget} km)`,
+              volumeLabel: `${distTarget} km`,
+              estKm: distTarget,
+              paceAdvice: paces.targetPace,
+              steps: `Échauffez-vous tranquillement 8 à 10 min avec vos éducatifs articulaires. Partez prudemment sur les 2 premiers kilomètres sans vous laisser griser, trouvez votre rythme de croisière (${paces.targetPace}) et savourez l'arrivée !`,
+              bioTip: proto.bioTip
+            });
+            continue;
+          }
+
+          // Semaine de la course (hors Jour J) : déblocage léger
+          if (w === totalWeeks) {
+            const mins = sIdx === 0 ? 25 : 18;
+            sessions.push({
+              id: sessId,
+              week: w,
+              dayLabel,
+              category: 'Endurance douce',
+              title: sIdx === 0 ? `Footing fraîcheur ${mins} min` : `Déblocage pré-course ${mins} min`,
+              volumeLabel: `${mins} min`,
+              estKm: Number((mins / 6.2).toFixed(1)),
+              paceAdvice: paces.efPace,
+              steps: `${mins} minutes toutes douces sur terrain plat pour stimuler la tonicité sans créer aucune fatigue musculaire. Terminez par 3 lignes droites souples de 12 secondes si les sensations sont parfaites.`,
+              bioTip: proto.bioTip
+            });
+            continue;
+          }
+
+          // Séance 1 de la semaine : Endurance fondamentale ou Marche/Course progressive (Débutant Phase 1)
+          if (sIdx === 0) {
+            if (profile.level === 'beginner' && phaseNum === 1 && (profile.currentKm < 4)) {
+              const runBlock = Math.min(8, 2 + w);
+              const reps = Math.max(3, Math.round(24 / (runBlock + 1)));
+              const totalMins = reps * (runBlock + 1);
+              sessions.push({
+                id: sessId,
+                week: w,
+                dayLabel,
+                category: 'Fractionné / Marche-Course',
+                title: `Alternance ${runBlock}' trot doux / 1' marche × ${reps}`,
+                volumeLabel: `${totalMins} min`,
+                estKm: Number((totalMins / 6.8).toFixed(1)),
+                paceAdvice: paces.efPace,
+                steps: `Répétez ${reps} fois : ${runBlock} min de trot très souple en aisance respiratoire + 1 min de marche active pour relâcher les tensions articulaires.`,
+                bioTip: proto.bioTip
+              });
+            } else {
+              const baseMin = profile.level === 'advanced' ? 42 : profile.level === 'intermediate' ? 34 : 26;
+              let mins = Math.round(baseMin + progressRatio * 12);
+              if (isAssimilation) mins = Math.round(mins * 0.8);
+              if (phaseNum === 3) mins = Math.round(mins * 0.72);
+              sessions.push({
+                id: sessId,
+                week: w,
+                dayLabel,
+                category: 'Endurance douce',
+                title: `Endurance fondamentale ${mins} min`,
+                volumeLabel: `${mins} min`,
+                estKm: Number((mins / 6.0).toFixed(1)),
+                paceAdvice: paces.efPace,
+                steps: `Course continue régulière pendant ${mins} minutes. Vous devez pouvoir tenir une conversation complète sans essoufflement du début à la fin.`,
+                bioTip: proto.bioTip
+              });
+            }
+            continue;
+          }
+
+          // Dernière séance de la semaine : Sortie Longue progressive
+          if (isLastSessionOfWeek) {
+            const estMins = Math.round(longKm * (profile.level === 'advanced' ? 5.6 : 6.3));
+            const walkNote = profile.level === 'beginner'
+              ? ' Autorisez-vous 1 minute de marche toutes les 12-15 minutes pour boire et relâcher votre foulée.'
+              : ' Restez strictement en endurance fondamentale sur les deux premiers tiers.';
+            sessions.push({
+              id: sessId,
+              week: w,
+              dayLabel,
+              category: 'Sortie longue',
+              title: `Sortie longue progressive ~${longKm} km`,
+              volumeLabel: `${longKm} km (~${estMins} min)`,
+              estKm: longKm,
+              paceAdvice: paces.efPace,
+              steps: `Parcours plat ou peu vallonné sur environ ${longKm} km (${estMins} min).${walkNote}`,
+              bioTip: proto.bioTip
+            });
+            continue;
+          }
+
+          // Séance intermédiaire (Qualité douce / Variation d'allure / Allure spécifique)
+          if (sIdx === 1) {
+            if (phaseNum === 1 || isAssimilation) {
+              const reps = profile.level === 'beginner' ? 5 : 6;
+              sessions.push({
+                id: sessId,
+                week: w,
+                dayLabel,
+                category: 'Fractionné / Marche-Course',
+                title: `Fartlek souple ${reps} × 1'30 dynamique`,
+                volumeLabel: '30 min',
+                estKm: 4.8,
+                paceAdvice: paces.activePace,
+                steps: `12 min d'échauffement en trot lent + ${reps} × (1 min 30 en endurance active fluide sans forcer / 1 min 30 trot très doux ou marche) + 5 min retour au calme.`,
+                bioTip: proto.bioTip
+              });
+            } else {
+              const blockMin = distTarget >= 20 ? 8 : 5;
+              const blockReps = phaseNum === 3 ? 2 : 3;
+              const totalM = 15 + blockReps * (blockMin + 2);
+              sessions.push({
+                id: sessId,
+                week: w,
+                dayLabel,
+                category: 'Allure spécifique',
+                title: `Allure événement : ${blockReps} × ${blockMin} min`,
+                volumeLabel: `${totalM} min`,
+                estKm: Number((totalM / 5.7).toFixed(1)),
+                paceAdvice: paces.specificPace,
+                steps: `12 min en endurance douce + ${blockReps} répétitions de ${blockMin} minutes à votre allure cible (${paces.specificPace}) avec 2 min de trot très lent entre chaque bloc + 5 min de retour au calme.`,
+                bioTip: proto.bioTip
+              });
+            }
+            continue;
+          }
+
+          // 4e séance optionnelle (si 4 séances/semaine) : Assimilation souple
+          const easyM = isAssimilation ? 25 : 32;
+          sessions.push({
+            id: sessId,
+            week: w,
+            dayLabel,
+            category: 'Endurance douce',
+            title: `Footing d'assimilation ${easyM} min`,
+            volumeLabel: `${easyM} min`,
+            estKm: Number((easyM / 6.1).toFixed(1)),
+            paceAdvice: paces.efPace,
+            steps: `Sortie souple de récupération active (${easyM} min) pour stimuler la vascularisation tendineuse et musculaire sans fatigue.`,
+            bioTip: proto.bioTip
+          });
+        }
+
+        const weekTotalKm = Number(sessions.reduce((acc, s) => acc + (s.estKm || 0), 0).toFixed(1));
+        weeksPlan.push({
+          week: w,
+          phaseNum,
+          phaseName,
+          isAssimilation,
+          totalKm: weekTotalKm,
+          focusLabel: isAssimilation
+            ? 'Semaine d\'assimilation (-20% pour consolider)'
+            : phaseNum === 1
+              ? 'Adaptation progressive des tissus & régularité'
+              : phaseNum === 2
+                ? 'Progression endurance & rythme spécifique'
+                : w === totalWeeks ? 'Fraîcheur maximale & Jour J !' : 'Affûtage : jus musculaire & légèreté',
+          sessions
+        });
+      }
+
+      return weeksPlan;
+    }
+
+    function finalizeProfileAndGeneratePlan() {
+      const isEdit = !!wizardState.editingProfileId;
+      const existing = isEdit ? appData.profiles.find(p => p.id === wizardState.editingProfileId) : null;
+
+      const profileObj = {
+        id: existing ? existing.id : ('prof_' + Date.now()),
+        createdAt: existing ? existing.createdAt : getTodayISO(),
+        name: wizardState.name,
+        eventName: wizardState.eventName,
+        distanceType: wizardState.distanceType,
+        distanceKm: wizardState.distanceKm,
+        eventDate: wizardState.eventDate,
+        planWeeks: wizardState.planWeeks,
+        level: wizardState.level,
+        currentKm: wizardState.currentKm,
+        ambition: wizardState.ambition,
+        targetHours: wizardState.targetHours,
+        targetMins: wizardState.targetMins,
+        sessionsPerWeek: wizardState.sessionsPerWeek,
+        preferredDays: [...wizardState.preferredDays],
+        healthZone: wizardState.healthZone,
+        healthSide: wizardState.healthSide,
+        mandatoryWarmup: wizardState.mandatoryWarmup,
+        // Conserver l'historique de santé si simple modification du profil
+        checkins: existing ? (existing.checkins || {}) : {},
+        routineDates: existing ? (existing.routineDates || []) : [],
+        kneeToWall: existing ? (existing.kneeToWall || []) : [],
+        completedSessions: isEdit ? {} : {}
+      };
+
+      profileObj.plan = generateCustomTrainingPlan(profileObj);
+
+      if (existing) {
+        const idx = appData.profiles.findIndex(p => p.id === existing.id);
+        appData.profiles[idx] = profileObj;
+      } else {
+        appData.profiles.push(profileObj);
+      }
+
+      appData.activeProfileId = profileObj.id;
+      saveAppData();
+
+      document.getElementById('onboarding-screen').classList.add('hidden');
+      document.getElementById('app-main').classList.remove('hidden');
+      document.getElementById('app-tabbar').classList.remove('hidden');
+
+      expandedWeeksSet = new Set([1]);
+      switchMainTab('today');
+      showToast(`Programme de ${profileObj.planWeeks} semaines prêt pour ${profileObj.name} !`, '🏃');
+    }
+
+    // =========================================================
+    // 6. NAVIGATION PRINCIPALE EN 4 ONGLETS
+    // =========================================================
+    let currentTabId = 'today';
+    let expandedWeeksSet = new Set([1]);
+
+    function switchMainTab(tabId) {
+      currentTabId = tabId;
+      const p = getActiveProfile();
+      if (!p) {
+        startNewProfileWizard();
+        return;
+      }
+
+      const tabMap = {
+        today: { title: "Aujourd'hui", sub: `CapRun • ${p.name}` },
+        program: { title: 'Programme', sub: `${p.planWeeks} semaines • ${p.distanceKm} km` },
+        mobility: { title: 'Mobilité & Suivi', sub: HEALTH_PROTOCOLS[p.healthZone]?.label || 'Prévention' },
+        profile: { title: 'Profil', sub: 'Paramètres & Coureurs' }
+      };
+
+      ['today', 'program', 'mobility', 'profile'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tabId);
+        const navBtn = document.getElementById(`nav-btn-${t}`);
+        if (t === tabId) {
+          navBtn.classList.remove('text-iosGray');
+          navBtn.classList.add('text-capCoral');
+        } else {
+          navBtn.classList.remove('text-capCoral');
+          navBtn.classList.add('text-iosGray');
+        }
+      });
+
+      document.getElementById('header-title').textContent = tabMap[tabId].title;
+      document.getElementById('header-subtitle').textContent = tabMap[tabId].sub;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+
+      if (tabId === 'today') renderTodayView();
+      if (tabId === 'program') renderProgramView();
+      if (tabId === 'mobility') renderMobilityView();
+      if (tabId === 'profile') renderProfileView();
+    }
+
+    // Calcul du Streak actuel et meilleur Streak
+    function getRoutineStreaks(datesArray) {
+      const list = Array.from(new Set(datesArray || [])).sort();
+      if (!list.length) return { current: 0, best: 0 };
+
+      // Meilleure série historique
+      let best = 1, curRun = 1;
+      for (let i = 1; i < list.length; i++) {
+        const prev = new Date(list[i - 1] + 'T12:00:00');
+        const curr = new Date(list[i] + 'T12:00:00');
+        const diff = Math.round((curr - prev) / (1000 * 60 * 60 * 24));
+        if (diff === 1) {
+          curRun++;
+          if (curRun > best) best = curRun;
+        } else if (diff > 1) {
+          curRun = 1;
+        }
+      }
+
+      // Série actuelle jusqu'à aujourd'hui (ou hier si pas encore fait aujourd'hui)
+      const set = new Set(list);
+      let current = 0;
+      const cursor = new Date();
+      const todayISO = getTodayISO();
+      if (!set.has(todayISO)) {
+        cursor.setDate(cursor.getDate() - 1);
+      }
+      while (true) {
+        const iso = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}-${String(cursor.getDate()).padStart(2, '0')}`;
+        if (set.has(iso)) {
+          current++;
+          cursor.setDate(cursor.getDate() - 1);
+        } else {
+          break;
+        }
+      }
+      return { current, best: Math.max(best, current) };
+    }
+
+    function getSideLabelFR(profile) {
+      const proto = HEALTH_PROTOCOLS[profile.healthZone];
+      if (!proto || !proto.hasSide) return '';
+      return profile.healthSide === 'right' ? ' (Droite)' : profile.healthSide === 'left' ? ' (Gauche)' : ' (Bilatéral)';
+    }
+
+    // =========================================================
+    // 7. ONGLET 1 : AUJOURD'HUI, CHECK-IN & PROCHAINE SÉANCE
+    // =========================================================
+    function evaluateTrafficLight(pain, stiff) {
+      if (pain >= 5 || stiff >= 8) return 'red';
+      if (pain >= 3 || stiff >= 5) return 'orange';
+      return 'green';
+    }
+
+    function renderTodayView() {
+      const p = getActiveProfile();
+      if (!p) return;
+      const proto = HEALTH_PROTOCOLS[p.healthZone] || HEALTH_PROTOCOLS.none;
+      const todayISO = getTodayISO();
+
+      // Bandeau Hero
+      document.getElementById('hero-event-badge').textContent = `🏁 ${p.eventName} • ${p.distanceKm} km`;
+      document.getElementById('hero-greeting').textContent = `Bonjour ${p.name} !`;
+
+      const evDate = new Date(p.eventDate + 'T09:00:00');
+      const now = new Date();
+      now.setHours(0, 0, 0, 0);
+      const daysLeft = Math.max(0, Math.ceil((evDate - now) / (1000 * 60 * 60 * 24)));
+      document.getElementById('hero-countdown').textContent = daysLeft === 0 ? 'Jour J' : `J-${daysLeft}`;
+      document.getElementById('hero-event-subtitle').textContent = evDate.toLocaleDateString('fr-FR', {
+        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+      });
+
+      // Progression globale
+      const totalSessions = p.plan.reduce((acc, w) => acc + w.sessions.length, 0);
+      const doneSessions = Object.keys(p.completedSessions || {}).length;
+      const pct = totalSessions ? Math.round((doneSessions / totalSessions) * 100) : 0;
+      document.getElementById('hero-progress-label').textContent = `${doneSessions} / ${totalSessions} séances réalisées`;
+      document.getElementById('hero-progress-pct').textContent = `${pct}%`;
+      document.getElementById('hero-progress-bar').style.width = `${pct}%`;
+
+      // Carte Check-in Forme & Santé
+      document.getElementById('checkin-zone-icon').textContent = proto.icon;
+      document.getElementById('checkin-zone-subtitle').textContent = `${proto.label}${getSideLabelFR(p)}`;
+      document.getElementById('label-slider-pain').textContent = proto.painSliderLabel;
+      document.getElementById('label-slider-stiff').textContent = proto.stiffSliderLabel;
+
+      const savedCheck = (p.checkins || {})[todayISO];
+      const pill = document.getElementById('checkin-saved-pill');
+      if (savedCheck) {
+        document.getElementById('checkin-pain').value = savedCheck.pain;
+        document.getElementById('checkin-stiff').value = savedCheck.stiff;
+        pill.classList.remove('hidden');
+      } else {
+        pill.classList.add('hidden');
+      }
+
+      refreshTrafficLightUI();
+
+      // Carte Routine Mobilité 6 min + Streak
+      const streaks = getRoutineStreaks(p.routineDates);
+      document.getElementById('today-streak-count').textContent = streaks.current;
+      document.getElementById('today-routine-title').textContent = proto.routineTitle;
+      const doneToday = (p.routineDates || []).includes(todayISO);
+      const rBadge = document.getElementById('today-routine-badge');
+      if (doneToday) {
+        rBadge.textContent = 'Routine complétée aujourd\'hui ✓';
+        rBadge.className = 'text-xs font-bold px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-800';
+      } else {
+        rBadge.textContent = 'À faire aujourd\'hui';
+        rBadge.className = 'text-xs font-bold px-3 py-1.5 rounded-xl bg-amber-50 text-amber-800';
+      }
+    }
+
+    function getNextPendingSession(profile) {
+      for (const w of profile.plan) {
+        for (const s of w.sessions) {
+          if (!profile.completedSessions[s.id]) return s;
+        }
+      }
+      return null;
+    }
+
+    function refreshTrafficLightUI() {
+      const p = getActiveProfile();
+      if (!p) return;
+
+      const pain = parseInt(document.getElementById('checkin-pain').value, 10) || 0;
+      const stiff = parseInt(document.getElementById('checkin-stiff').value, 10) || 0;
+      document.getElementById('val-checkin-pain').textContent = `${pain} / 10`;
+      document.getElementById('val-checkin-stiff').textContent = `${stiff} / 10`;
+
+      const status = evaluateTrafficLight(pain, stiff);
+      const box = document.getElementById('traffic-box');
+      const dot = document.getElementById('traffic-dot');
+      const title = document.getElementById('traffic-title');
+      const desc = document.getElementById('traffic-desc');
+
+      if (status === 'red') {
+        box.className = 'rounded-2xl p-3.5 border border-red-200 bg-red-50 text-red-950 flex items-start gap-3';
+        dot.className = 'w-4 h-4 rounded-full mt-0.5 shrink-0 bg-iosRed';
+        title.textContent = 'Feu Rouge : Prudence, repos sans impact conseillé';
+        desc.textContent = 'Gêne vive (≥ 5/10) ou forte raideur : remplacez la course par du repos actif ou 25 min de vélo très doux + la routine mobilité sans douleur.';
+      } else if (status === 'orange') {
+        box.className = 'rounded-2xl p-3.5 border border-amber-200 bg-amber-50 text-amber-950 flex items-start gap-3';
+        dot.className = 'w-4 h-4 rounded-full mt-0.5 shrink-0 bg-iosOrange';
+        title.textContent = 'Feu Orange : Séance automatiquement allégée (-30%)';
+        desc.textContent = 'Sensibilité modérée : réduction de 30% de la durée, suppression des accélérations et trot souple sur terrain plat uniquement.';
+      } else {
+        box.className = 'rounded-2xl p-3.5 border border-emerald-200 bg-emerald-50 text-emerald-950 flex items-start gap-3';
+        dot.className = 'w-4 h-4 rounded-full mt-0.5 shrink-0 bg-iosGreen';
+        title.textContent = 'Feu Vert : Tous les voyants sont au vert';
+        desc.textContent = 'Votre corps répond très bien. Vous pouvez réaliser la séance prévue dans votre programme.';
+      }
+
+      renderNextSessionCard(status);
+    }
+
+    function renderNextSessionCard(trafficStatus) {
+      const p = getActiveProfile();
+      if (!p) return;
+      const nextS = getNextPendingSession(p);
+      const adaptBox = document.getElementById('next-session-adaptation');
+      const openBtn = document.getElementById('next-session-open-btn');
+
+      if (!nextS) {
+        document.getElementById('next-session-meta').textContent = 'Programme Complété 🎉';
+        document.getElementById('next-session-cat').textContent = 'Bravo';
+        document.getElementById('next-session-title').textContent = `Félicitations ${p.name}, prêt pour ${p.eventName} !`;
+        document.getElementById('next-session-vol').textContent = `🏁 ${p.distanceKm} km`;
+        document.getElementById('next-session-pace').textContent = '✨ Fraîcheur & plaisir';
+        document.getElementById('next-session-steps').textContent = 'Toutes les séances de votre plan ont été validées. Continuez votre routine mobilité de 6 minutes pour garder vos articulations souples.';
+        document.getElementById('next-session-tip').textContent = (HEALTH_PROTOCOLS[p.healthZone] || HEALTH_PROTOCOLS.none).bioTip;
+        adaptBox.classList.add('hidden');
+        openBtn.textContent = 'Voir tout le programme';
+        openBtn.onclick = () => switchMainTab('program');
+        return;
+      }
+
+      document.getElementById('next-session-meta').textContent = `Semaine ${nextS.week} • ${nextS.dayLabel}`;
+      document.getElementById('next-session-cat').textContent = nextS.category;
+      document.getElementById('next-session-title').textContent = nextS.title;
+      document.getElementById('next-session-vol').textContent = `⏱️ ${nextS.volumeLabel}`;
+      document.getElementById('next-session-pace').textContent = `👟 ${nextS.paceAdvice}`;
+      document.getElementById('next-session-steps').textContent = nextS.steps;
+      document.getElementById('next-session-tip').textContent = nextS.bioTip;
+
+      if (p.mandatoryWarmup && trafficStatus === 'orange') {
+        const reducedKm = Number((nextS.estKm * 0.7).toFixed(1));
+        adaptBox.classList.remove('hidden');
+        adaptBox.className = 'rounded-xl p-3 text-xs font-semibold leading-relaxed bg-amber-50 border border-amber-200 text-amber-950';
+        adaptBox.textContent = `🟠 Adaptation Feu Orange active : réduisez le volume à ~${reducedKm} km (-30%), ignorez toute accélération et trottez souplement sur terrain plat.`;
+      } else if (p.mandatoryWarmup && trafficStatus === 'red') {
+        adaptBox.classList.remove('hidden');
+        adaptBox.className = 'rounded-xl p-3 text-xs font-semibold leading-relaxed bg-red-50 border border-red-200 text-red-950';
+        adaptBox.textContent = `🔴 Alerte Feu Rouge : reportez cette course ou remplacez-la par 20-25 min de vélo sans résistance + votre routine mobilité de 6 min sans impact.`;
+      } else {
+        adaptBox.classList.add('hidden');
+      }
+
+      openBtn.textContent = p.mandatoryWarmup ? 'Échauffement 5\' & Valider' : 'Consulter & Valider la séance';
+      openBtn.onclick = () => openSessionDetailModal(nextS.id);
+    }
+
+    function saveTodayCheckin() {
+      const p = getActiveProfile();
+      if (!p) return;
+      const pain = parseInt(document.getElementById('checkin-pain').value, 10) || 0;
+      const stiff = parseInt(document.getElementById('checkin-stiff').value, 10) || 0;
+      const todayISO = getTodayISO();
+
+      if (!p.checkins) p.checkins = {};
+      p.checkins[todayISO] = { pain, stiff };
+      saveAppData();
+
+      document.getElementById('checkin-saved-pill').classList.remove('hidden');
+      showToast('Check-in forme & santé enregistré !', '🩺');
+    }
+
+    function openNextSessionModal() {
+      const p = getActiveProfile();
+      if (!p) return;
+      const nextS = getNextPendingSession(p);
+      if (nextS) openSessionDetailModal(nextS.id);
+    }
+
+    // =========================================================
+    // 8. ONGLET 2 : VUE PROGRAMME & MODALE VALIDATION / ÉCHAUFF.
+    // =========================================================
+    function renderProgramView() {
+      const p = getActiveProfile();
+      if (!p) return;
+
+      const totalSessions = p.plan.reduce((acc, w) => acc + w.sessions.length, 0);
+      const doneSessions = Object.keys(p.completedSessions || {}).length;
+
+      document.getElementById('prog-summary-phase').textContent = `${p.eventName} • ${p.distanceKm} km`;
+      document.getElementById('prog-summary-title').textContent = `Programme ${p.planWeeks} semaines (${p.sessionsPerWeek}x / sem.)`;
+      document.getElementById('prog-summary-sub').textContent = `Niveau ${p.level === 'beginner' ? 'Débutant / Reprise' : p.level === 'intermediate' ? 'Intermédiaire' : 'Confirmé'}`;
+      document.getElementById('prog-done-ratio').textContent = `${doneSessions}/${totalSessions}`;
+
+      // S'assurer que la semaine contenant la prochaine séance est dépliée par défaut
+      const nextS = getNextPendingSession(p);
+      if (nextS && expandedWeeksSet.size === 0) {
+        expandedWeeksSet.add(nextS.week);
+      }
+
+      const container = document.getElementById('program-weeks-list');
+      container.innerHTML = p.plan.map(w => {
+        const doneInW = w.sessions.filter(s => !!p.completedSessions[s.id]).length;
+        const allDone = doneInW === w.sessions.length;
+        const isOpen = expandedWeeksSet.has(w.week);
+
+        return `
+          <div class="apple-card overflow-hidden">
+            <button onclick="toggleProgramWeek(${w.week})" class="w-full p-4 text-left flex items-center justify-between gap-3 active:bg-gray-50 transition touch-btn">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-[11px] font-extrabold uppercase tracking-wider text-capCoral">Semaine ${w.week}</span>
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-iosBg text-gray-600">~${w.totalKm} km</span>
+                  ${w.isAssimilation ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-iosBlue">Assimilation -20%</span>` : ''}
+                </div>
+                <h4 class="text-sm font-extrabold text-gray-900 mt-0.5 truncate">${w.phaseName}</h4>
+                <p class="text-[11px] text-iosGray truncate">${w.focusLabel}</p>
+              </div>
+              <div class="flex items-center gap-2.5 shrink-0">
+                <span class="text-xs font-extrabold px-2.5 py-1 rounded-full ${allDone ? 'bg-emerald-100 text-emerald-800' : 'bg-iosBg text-gray-700'}">
+                  ${doneInW}/${w.sessions.length}
+                </span>
+                <span class="text-iosGray text-sm font-bold transition-transform ${isOpen ? 'rotate-180' : ''}">▼</span>
+              </div>
+            </button>
+
+            ${isOpen ? `
+              <div class="px-4 pb-4 pt-1 space-y-2.5 border-t border-gray-100">
+                ${w.sessions.map(s => {
+                  const comp = p.completedSessions[s.id];
+                  return `
+                    <button onclick="openSessionDetailModal('${s.id}')" class="w-full text-left p-3.5 rounded-2xl border transition flex items-start justify-between gap-3 ${comp ? 'bg-emerald-50/60 border-emerald-200' : 'bg-iosBg/70 border-transparent active:bg-gray-200/70'}">
+                      <div class="space-y-1 min-w-0 flex-1">
+                        <div class="flex items-center gap-2 flex-wrap">
+                          <span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md ${comp ? 'bg-emerald-600 text-white' : 'bg-white text-gray-800'}">
+                            ${s.dayLabel} • ${s.volumeLabel}
+                          </span>
+                          <span class="text-[10px] font-bold text-iosGray">${s.category}</span>
+                          ${comp ? `<span class="text-[10px] font-extrabold text-emerald-800">RPE ${comp.rpe}/10</span>` : ''}
+                        </div>
+                        <p class="text-sm font-extrabold text-gray-900">${s.title}</p>
+                        <p class="text-xs text-gray-600 line-clamp-2 leading-relaxed">${s.steps}</p>
+                      </div>
+                      <div class="w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-1 ${comp ? 'bg-emerald-500 text-white font-bold' : 'bg-white border border-gray-300 text-transparent'}">
+                        ✓
+                      </div>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function toggleProgramWeek(weekNum) {
+      if (expandedWeeksSet.has(weekNum)) {
+        expandedWeeksSet.delete(weekNum);
+      } else {
+        expandedWeeksSet.add(weekNum);
+      }
+      renderProgramView();
+    }
+
+    // Variables de la modale Séance & Échauffement 5 min
+    let modalSessionId = null;
+    let sessWarmupSec = 300;
+    let sessWarmupInterval = null;
+    let sessWarmupUnlocked = false;
+    let sessSkipConfirmArmed = false;
+
+    function findSessionInProfile(profile, sessionId) {
+      for (const w of profile.plan) {
+        for (const s of w.sessions) {
+          if (s.id === sessionId) return s;
+        }
+      }
+      return null;
+    }
+
+    function openSessionDetailModal(sessionId) {
+      const p = getActiveProfile();
+      if (!p) return;
+      const s = findSessionInProfile(p, sessionId);
+      if (!s) return;
+
+      modalSessionId = sessionId;
+      clearInterval(sessWarmupInterval);
+      sessWarmupInterval = null;
+      sessWarmupSec = 300;
+      sessSkipConfirmArmed = false;
+
+      const existing = p.completedSessions[sessionId];
+      const proto = HEALTH_PROTOCOLS[p.healthZone] || HEALTH_PROTOCOLS.none;
+
+      document.getElementById('mod-sess-meta').textContent = `Semaine ${s.week} • ${s.dayLabel} • ${s.category}`;
+      document.getElementById('mod-sess-title').textContent = s.title;
+      document.getElementById('mod-sess-vol').textContent = `⏱️ ${s.volumeLabel}`;
+      document.getElementById('mod-sess-pace').textContent = `👟 ${s.paceAdvice}`;
+      document.getElementById('mod-sess-steps').textContent = s.steps;
+
+      // Configuration du bloc d'échauffement obligatoire 5 min
+      const warmBox = document.getElementById('mod-warmup-box');
+      if (p.mandatoryWarmup) {
+        warmBox.classList.remove('hidden');
+        sessWarmupUnlocked = !!existing;
+        document.getElementById('mod-warmup-title').textContent = `Échauffement ${proto.label} (5 min)`;
+        document.getElementById('mod-warmup-exercises').textContent = proto.warmup5Min;
+        document.getElementById('mod-warmup-clock').textContent = sessWarmupUnlocked ? 'Prêt ✓' : '05:00';
+        document.getElementById('mod-warmup-play-btn').textContent = '▶ Démarrer les 5 min';
+        document.getElementById('mod-warmup-skip-btn').textContent = "J'ai déjà fait mon échauffement";
+        document.getElementById('mod-warmup-skip-btn').className = 'bg-white border border-emerald-200 text-emerald-800 font-bold text-xs py-3 px-3 rounded-xl transition touch-btn';
+      } else {
+        warmBox.classList.add('hidden');
+        sessWarmupUnlocked = true;
+      }
+
+      const rpeVal = existing ? existing.rpe : 5;
+      document.getElementById('mod-rpe-slider').value = rpeVal;
+      updateModalRpeLabel(rpeVal);
+      document.getElementById('mod-sess-note').value = existing ? (existing.note || '') : '';
+
+      document.getElementById('mod-unvalidate-btn').classList.toggle('hidden', !existing);
+      syncModalValidateButtonState();
+
+      const modal = document.getElementById('session-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeSessionModal() {
+      clearInterval(sessWarmupInterval);
+      sessWarmupInterval = null;
+      const modal = document.getElementById('session-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function syncModalValidateButtonState() {
+      const btn = document.getElementById('mod-validate-btn');
+      if (sessWarmupUnlocked) {
+        btn.className = 'flex-1 cap-gradient text-white font-extrabold text-sm py-3.5 rounded-xl shadow-sm transition touch-btn';
+        btn.textContent = 'Valider la séance ✓';
+      } else {
+        btn.className = 'flex-1 bg-gray-200 text-gray-500 font-extrabold text-xs py-3.5 rounded-xl transition touch-btn';
+        btn.textContent = '🔒 Faites l\'échauffement 5\' pour valider';
+      }
+    }
+
+    function toggleSessionWarmupTimer() {
+      const playBtn = document.getElementById('mod-warmup-play-btn');
+      if (sessWarmupInterval) {
+        clearInterval(sessWarmupInterval);
+        sessWarmupInterval = null;
+        playBtn.textContent = '▶ Reprendre';
+        return;
+      }
+
+      if (sessWarmupSec <= 0) sessWarmupSec = 300;
+      playGentleTone(660, 120);
+      playBtn.textContent = '⏸ Pause';
+
+      sessWarmupInterval = setInterval(() => {
+        sessWarmupSec--;
+        document.getElementById('mod-warmup-clock').textContent = formatMMSS(sessWarmupSec);
+        if (sessWarmupSec <= 0) {
+          clearInterval(sessWarmupInterval);
+          sessWarmupInterval = null;
+          sessWarmupUnlocked = true;
+          document.getElementById('mod-warmup-clock').textContent = 'Prêt ✓';
+          playBtn.textContent = 'Échauffement terminé ✓';
+          playGentleTone(880, 220);
+          syncModalValidateButtonState();
+          showToast('Échauffement 5 min terminé ! Validation déverrouillée.', '🔓');
+        }
+      }, 1000);
+    }
+
+    // Option "J'ai déjà fait mon échauffement" avec confirmation en 2 touches (sans confirm() bloquant)
+    function handleAlreadyWarmedUpClick() {
+      if (sessWarmupUnlocked) return;
+      const skipBtn = document.getElementById('mod-warmup-skip-btn');
+      if (!sessSkipConfirmArmed) {
+        sessSkipConfirmArmed = true;
+        skipBtn.textContent = 'Confirmer : échauffement 5\' bien effectué ?';
+        skipBtn.className = 'bg-emerald-600 text-white font-extrabold text-xs py-3 px-3 rounded-xl transition touch-btn';
+        return;
+      }
+
+      clearInterval(sessWarmupInterval);
+      sessWarmupInterval = null;
+      sessWarmupUnlocked = true;
+      sessSkipConfirmArmed = false;
+      document.getElementById('mod-warmup-clock').textContent = 'Confirmé ✓';
+      skipBtn.textContent = 'Échauffement confirmé ✓';
+      skipBtn.className = 'bg-emerald-100 text-emerald-800 font-bold text-xs py-3 px-3 rounded-xl touch-btn';
+      syncModalValidateButtonState();
+    }
+
+    function updateModalRpeLabel(val) {
+      const v = parseInt(val, 10);
+      const desc = v <= 3 ? 'Facile & souple' : v <= 6 ? 'Confortable' : v <= 8 ? 'Soutenu' : 'Très intense';
+      document.getElementById('mod-rpe-label').textContent = `${v} / 10 • ${desc}`;
+    }
+
+    function validateModalSession() {
+      if (!sessWarmupUnlocked) {
+        showToast('Effectuez ou confirmez d\'abord votre échauffement articulaire de 5 min !', '🔒');
+        return;
+      }
+      const p = getActiveProfile();
+      if (!p || !modalSessionId) return;
+
+      const rpe = parseInt(document.getElementById('mod-rpe-slider').value, 10) || 5;
+      const note = document.getElementById('mod-sess-note').value.trim();
+
+      p.completedSessions[modalSessionId] = {
+        date: getTodayISO(),
+        rpe,
+        note
+      };
+      saveAppData();
+      closeSessionModal();
+      if (currentTabId === 'today') renderTodayView();
+      if (currentTabId === 'program') renderProgramView();
+      showToast('Séance validée avec succès ! Bravo !', '🏅');
+    }
+
+    function unvalidateModalSession() {
+      const p = getActiveProfile();
+      if (!p || !modalSessionId) return;
+      delete p.completedSessions[modalSessionId];
+      saveAppData();
+      closeSessionModal();
+      if (currentTabId === 'today') renderTodayView();
+      if (currentTabId === 'program') renderProgramView();
+      showToast('Validation annulée.', '↩️');
+    }
+
+    // =========================================================
+    // 9. ONGLET 3 : ROUTINE GUIDÉE 6 MIN (3x2 MIN) & GENOU-MUR
+    // =========================================================
+    let mobStepIdx = 0;
+    let mobSecLeft = 120; // 2 minutes par exercice (3 x 2 min = 6 min)
+    let mobTimerHandle = null;
+    const RING_CIRCUMFERENCE = 326.7;
+
+    function renderMobilityView() {
+      const p = getActiveProfile();
+      if (!p) return;
+      const proto = HEALTH_PROTOCOLS[p.healthZone] || HEALTH_PROTOCOLS.none;
+
+      document.getElementById('mob-zone-badge').textContent = `${proto.label}${getSideLabelFR(p)} • 6 min`;
+      document.getElementById('mob-routine-heading').textContent = proto.routineTitle;
+      document.getElementById('mob-audio-btn').textContent = appData.soundEnabled ? '🔔' : '🔕';
+
+      const streaks = getRoutineStreaks(p.routineDates);
+      document.getElementById('mob-streak-val').textContent = streaks.current;
+
+      updateMobilityPlayerUI();
+
+      // Liste des 3 exercices de 2 min
+      document.getElementById('mob-ex-list').innerHTML = proto.exercises.map((ex, idx) => `
+        <div class="py-3 flex items-start justify-between gap-3">
+          <div>
+            <p class="font-extrabold text-gray-900 text-xs">${idx + 1}. ${ex.title}</p>
+            <p class="text-[11px] font-bold text-emerald-600 mt-0.5">${ex.focus}</p>
+            <p class="text-[11px] text-gray-600 mt-1 leading-relaxed">${ex.instructions}</p>
+          </div>
+          <button onclick="selectMobilityStep(${idx})" class="shrink-0 bg-iosBg active:bg-gray-200 text-gray-800 font-bold px-3 py-2 rounded-xl text-[11px] touch-btn">
+            Cibler
+          </button>
+        </div>
+      `).join('');
+
+      // Mise en avant du Test Genou-Mur pour Cheville/Malléole & Mollet/Achille (accessible à tous)
+      const ktwBadge = document.getElementById('ktw-priority-badge');
+      if (p.healthZone === 'ankle' || p.healthZone === 'calf') {
+        ktwBadge.textContent = '★ Suivi Prioritaire Cheville / Achille';
+        ktwBadge.className = 'text-[11px] font-extrabold uppercase tracking-wider text-capCoral';
+      } else {
+        ktwBadge.textContent = 'Test Référence Mobilité Coureur';
+        ktwBadge.className = 'text-[11px] font-extrabold uppercase tracking-wider text-iosBlue';
+      }
+
+      renderKneeToWallSection(p);
+    }
+
+    function updateMobilityPlayerUI() {
+      const p = getActiveProfile();
+      if (!p) return;
+      const proto = HEALTH_PROTOCOLS[p.healthZone] || HEALTH_PROTOCOLS.none;
+      const ex = proto.exercises[mobStepIdx] || proto.exercises[0];
+
+      document.getElementById('mob-step-counter').textContent = `Exercice ${mobStepIdx + 1} / 3`;
+      document.getElementById('mob-step-focus').textContent = ex.focus;
+      document.getElementById('mob-ex-title').textContent = ex.title;
+      document.getElementById('mob-ex-instructions').textContent = ex.instructions;
+      document.getElementById('mob-timer-text').textContent = formatMMSS(mobSecLeft);
+
+      // Mise à jour de l'anneau circulaire SVG
+      const progressRatio = (120 - mobSecLeft) / 120;
+      const offset = RING_CIRCUMFERENCE * (1 - Math.min(1, Math.max(0, progressRatio)));
+      const ring = document.getElementById('mob-progress-ring');
+      if (ring) ring.style.strokeDashoffset = String(offset);
+
+      const bars = document.getElementById('mob-step-bars').children;
+      for (let i = 0; i < 3; i++) {
+        bars[i].className = i <= mobStepIdx
+          ? 'h-1.5 rounded-full bg-emerald-500 transition-all'
+          : 'h-1.5 rounded-full bg-gray-200 transition-all';
+      }
+    }
+
+    function startMobilityRoutine() {
+      pauseMobilityTimer();
+      mobStepIdx = 0;
+      mobSecLeft = 120;
+      updateMobilityPlayerUI();
+      toggleMobilityTimer();
+    }
+
+    function selectMobilityStep(idx) {
+      pauseMobilityTimer();
+      mobStepIdx = idx;
+      mobSecLeft = 120;
+      document.getElementById('mob-timer-status').textContent = 'Prêt';
+      updateMobilityPlayerUI();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function toggleMobilityTimer() {
+      if (mobTimerHandle) {
+        pauseMobilityTimer();
+        return;
+      }
+
+      playGentleTone(620, 120);
+      document.getElementById('mob-play-btn').textContent = '⏸ Pause';
+      document.getElementById('mob-timer-status').textContent = 'En cours';
+      document.getElementById('mob-circle-wrap').classList.add('timer-active-ring');
+
+      mobTimerHandle = setInterval(() => {
+        mobSecLeft--;
+        updateMobilityPlayerUI();
+
+        if (mobSecLeft <= 3 && mobSecLeft > 0) {
+          playGentleTone(520, 70);
+        }
+
+        if (mobSecLeft <= 0) {
+          if (mobStepIdx < 2) {
+            playGentleTone(784, 180);
+            mobStepIdx++;
+            mobSecLeft = 120;
+            updateMobilityPlayerUI();
+            const p = getActiveProfile();
+            const nextTitle = (HEALTH_PROTOCOLS[p.healthZone] || HEALTH_PROTOCOLS.none).exercises[mobStepIdx].title;
+            showToast(`Exercice ${mobStepIdx + 1}/3 : ${nextTitle}`, '➡️');
+          } else {
+            playGentleTone(987, 260);
+            pauseMobilityTimer();
+            document.getElementById('mob-timer-status').textContent = 'Terminé ✓';
+            markMobilityDoneToday();
+          }
+        }
+      }, 1000);
+    }
+
+    function pauseMobilityTimer() {
+      clearInterval(mobTimerHandle);
+      mobTimerHandle = null;
+      const btn = document.getElementById('mob-play-btn');
+      const wrap = document.getElementById('mob-circle-wrap');
+      if (btn) btn.textContent = '▶ Démarrer';
+      if (wrap) wrap.classList.remove('timer-active-ring');
+      const st = document.getElementById('mob-timer-status');
+      if (st && mobSecLeft > 0) st.textContent = 'Pause';
+    }
+
+    function prevMobilityStep() {
+      pauseMobilityTimer();
+      mobStepIdx = Math.max(0, mobStepIdx - 1);
+      mobSecLeft = 120;
+      document.getElementById('mob-timer-status').textContent = 'Prêt';
+      updateMobilityPlayerUI();
+    }
+
+    function nextMobilityStep() {
+      pauseMobilityTimer();
+      if (mobStepIdx < 2) {
+        mobStepIdx++;
+        mobSecLeft = 120;
+        document.getElementById('mob-timer-status').textContent = 'Prêt';
+        updateMobilityPlayerUI();
+      } else {
+        markMobilityDoneToday();
+      }
+    }
+
+    function markMobilityDoneToday() {
+      const p = getActiveProfile();
+      if (!p) return;
+      const todayISO = getTodayISO();
+      if (!p.routineDates) p.routineDates = [];
+      if (!p.routineDates.includes(todayISO)) {
+        p.routineDates.push(todayISO);
+        p.routineDates.sort();
+        saveAppData();
+      }
+      const streaks = getRoutineStreaks(p.routineDates);
+      document.getElementById('mob-streak-val').textContent = streaks.current;
+      showToast(`Routine 6 min validée ! Série en cours : ${streaks.current} jour(s) 🔥`, '✨');
+    }
+
+    function toggleAudioPref() {
+      appData.soundEnabled = !appData.soundEnabled;
+      saveAppData();
+      document.getElementById('mob-audio-btn').textContent = appData.soundEnabled ? '🔔' : '🔕';
+      showToast(appData.soundEnabled ? 'Sons activés' : 'Mode silencieux activé', '🔔');
+    }
+
+    // Test Genou-Mur (Cheville Droite vs Gauche en cm + Asymétrie + Graphique SVG)
+    function recordKneeToWall() {
+      const p = getActiveProfile();
+      if (!p) return;
+      const rVal = parseFloat(document.getElementById('ktw-in-right').value);
+      const lVal = parseFloat(document.getElementById('ktw-in-left').value);
+
+      if (isNaN(rVal) || isNaN(lVal) || rVal < 0 || lVal < 0 || rVal > 28 || lVal > 28) {
+        showToast('Saisissez deux mesures valides entre 0 et 25 cm (ex : 7.5 et 10.5).', '📏');
+        return;
+      }
+
+      const todayISO = getTodayISO();
+      if (!p.kneeToWall) p.kneeToWall = [];
+      const entry = { date: todayISO, right: Number(rVal.toFixed(1)), left: Number(lVal.toFixed(1)) };
+      const idx = p.kneeToWall.findIndex(x => x.date === todayISO);
+      if (idx >= 0) p.kneeToWall[idx] = entry;
+      else p.kneeToWall.push(entry);
+
+      p.kneeToWall.sort((a, b) => a.date.localeCompare(b.date));
+      saveAppData();
+
+      document.getElementById('ktw-in-right').value = '';
+      document.getElementById('ktw-in-left').value = '';
+      renderKneeToWallSection(p);
+      showToast('Mesure Genou-Mur enregistrée !', '📏');
+    }
+
+    function renderKneeToWallSection(p) {
+      const data = (p.kneeToWall || []).slice(-10);
+      const chartBox = document.getElementById('ktw-chart-box');
+      const histBox = document.getElementById('ktw-history-list');
+
+      if (!data.length) {
+        document.getElementById('ktw-val-right').textContent = '-- cm';
+        document.getElementById('ktw-val-left').textContent = '-- cm';
+        document.getElementById('ktw-val-asym').textContent = '-- cm';
+        chartBox.innerHTML = `<p class="text-xs text-iosGray text-center px-4">Enregistrez votre première mesure droite/gauche pour suivre votre symétrie de cheville.</p>`;
+        histBox.innerHTML = '';
+        return;
+      }
+
+      const latest = data[data.length - 1];
+      const asym = Math.abs(latest.right - latest.left).toFixed(1);
+      document.getElementById('ktw-val-right').textContent = `${latest.right} cm`;
+      document.getElementById('ktw-val-left').textContent = `${latest.left} cm`;
+      document.getElementById('ktw-val-asym').textContent = `${asym} cm`;
+
+      // Rendu SVG comparatif Droite (Corail) vs Gauche (Gris foncé)
+      const maxVal = Math.max(14, ...data.map(d => Math.max(d.right, d.left)) + 2);
+      const W = 320, H = 130, padL = 30, padR = 14, padT = 12, padB = 22;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+      const xP = (i) => data.length === 1 ? padL + plotW / 2 : padL + (i / (data.length - 1)) * plotW;
+      const yP = (v) => padT + plotH - (v / maxVal) * plotH;
+
+      const ptsR = data.map((d, i) => `${xP(i)},${yP(d.right)}`).join(' ');
+      const ptsL = data.map((d, i) => `${xP(i)},${yP(d.left)}`).join(' ');
+
+      chartBox.innerHTML = `
+        <svg viewBox="0 0 ${W} ${H}" class="w-full h-full overflow-visible">
+          <line x1="${padL}" y1="${yP(10)}" x2="${W - padR}" y2="${yP(10)}" stroke="#34C759" stroke-opacity="0.3" stroke-dasharray="3,3"/>
+          <line x1="${padL}" y1="${yP(0)}" x2="${W - padR}" y2="${yP(0)}" stroke="#D1D1D6"/>
+          <text x="2" y="${yP(10) + 3}" font-size="9" fill="#34C759">10cm</text>
+          <text x="10" y="${yP(0) + 3}" font-size="9" fill="#8E8E93">0</text>
+          ${data.length > 1 ? `<polyline fill="none" stroke="#6B7280" stroke-width="2" stroke-dasharray="4,3" points="${ptsL}"/>` : ''}
+          ${data.length > 1 ? `<polyline fill="none" stroke="#FF5A36" stroke-width="2.6" stroke-linecap="round" points="${ptsR}"/>` : ''}
+          ${data.map((d, i) => `
+            <circle cx="${xP(i)}" cy="${yP(d.left)}" r="3" fill="#6B7280"/>
+            <circle cx="${xP(i)}" cy="${yP(d.right)}" r="4" fill="#FF5A36"/>
+          `).join('')}
+          <text x="${padL}" y="${H - 4}" font-size="9" fill="#8E8E93">Corail : Droite • Pointillés : Gauche</text>
+        </svg>
+      `;
+
+      histBox.innerHTML = data.slice().reverse().slice(0, 4).map(d => {
+        const diff = Math.abs(d.right - d.left).toFixed(1);
+        return `
+          <div class="flex items-center justify-between bg-iosBg/60 px-3 py-2 rounded-xl">
+            <span class="font-semibold text-gray-600">${d.date}</span>
+            <span class="font-bold text-gray-900">D: ${d.right} cm • G: ${d.left} cm <span class="text-iosOrange ml-1">(Δ ${diff} cm)</span></span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================
+    // 10. ONGLET 4 : PROFIL, MULTI-PROFILS & SAUVEGARDE JSON
+    // =========================================================
+    let deleteProfileConfirmArmed = false;
+    let resetAllConfirmArmed = false;
+
+    function renderProfileView() {
+      const p = getActiveProfile();
+      if (!p) return;
+
+      const proto = HEALTH_PROTOCOLS[p.healthZone] || HEALTH_PROTOCOLS.none;
+      const paces = computeProfilePaces(p);
+      const streaks = getRoutineStreaks(p.routineDates);
+
+      document.getElementById('prof-avatar').textContent = (p.name[0] || 'C').toUpperCase();
+      document.getElementById('prof-name').textContent = p.name;
+      document.getElementById('prof-event').textContent = `${p.eventName} (${p.distanceKm} km) • ${p.sessionsPerWeek} séances/sem.`;
+      document.getElementById('prof-health-tag').textContent = `${proto.icon} ${proto.label}${getSideLabelFR(p)}`;
+
+      document.getElementById('stat-runs-done').textContent = Object.keys(p.completedSessions || {}).length;
+      document.getElementById('stat-routines-done').textContent = (p.routineDates || []).length;
+      document.getElementById('stat-best-streak').textContent = `${streaks.best}j`;
+
+      document.getElementById('prof-paces-grid').innerHTML = `
+        <div class="flex items-center justify-between bg-iosBg px-3.5 py-2.5 rounded-xl">
+          <span class="text-gray-600 font-semibold">Endurance douce (EF)</span>
+          <strong class="text-gray-900">${paces.efPace}</strong>
+        </div>
+        <div class="flex items-center justify-between bg-iosBg px-3.5 py-2.5 rounded-xl">
+          <span class="text-gray-600 font-semibold">Endurance active</span>
+          <strong class="text-gray-900">${paces.activePace}</strong>
+        </div>
+        <div class="flex items-center justify-between bg-orange-50/80 border border-capCoral/20 px-3.5 py-2.5 rounded-xl">
+          <span class="text-gray-800 font-bold">Allure cible (${p.distanceKm} km)</span>
+          <strong class="text-capCoral font-black">${paces.targetPace}</strong>
+        </div>
+      `;
+
+      // Liste Multi-Profils
+      document.getElementById('prof-total-count').textContent = `${appData.profiles.length} profil${appData.profiles.length > 1 ? 's' : ''}`;
+      document.getElementById('profiles-switcher-list').innerHTML = appData.profiles.map(item => {
+        const isCurrent = item.id === p.id;
+        return `
+          <button onclick="switchActiveProfile('${item.id}')" class="w-full p-3.5 rounded-2xl border text-left flex items-center justify-between gap-3 transition touch-btn ${isCurrent ? 'border-2 border-capCoral bg-orange-50/50' : 'border-gray-200 bg-white active:bg-gray-50'}">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-9 h-9 rounded-xl ${isCurrent ? 'cap-gradient text-white' : 'bg-iosBg text-gray-700'} font-black text-sm flex items-center justify-center shrink-0">
+                ${(item.name[0] || 'C').toUpperCase()}
+              </div>
+              <div class="min-w-0">
+                <div class="text-sm font-extrabold text-gray-900 truncate">${item.name}</div>
+                <div class="text-[11px] text-iosGray truncate">${item.eventName} • ${item.distanceKm} km</div>
+              </div>
+            </div>
+            <span class="text-xs font-extrabold ${isCurrent ? 'text-capCoral' : 'text-iosGray'} shrink-0">
+              ${isCurrent ? 'Actif ✓' : 'Choisir'}
+            </span>
+          </button>
+        `;
+      }).join('');
+
+      const delBtn = document.getElementById('delete-profile-btn');
+      delBtn.classList.toggle('hidden', appData.profiles.length <= 1);
+    }
+
+    function switchActiveProfile(profileId) {
+      if (appData.activeProfileId === profileId) return;
+      appData.activeProfileId = profileId;
+      saveAppData();
+      expandedWeeksSet = new Set([1]);
+      const p = getActiveProfile();
+      renderProfileView();
+      document.getElementById('header-subtitle').textContent = `CapRun • ${p.name}`;
+      showToast(`Profil actif : ${p.name}`, '👤');
+    }
+
+    function exportAllDataJSON() {
+      const json = JSON.stringify(appData, null, 2);
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `caprun-sauvegarde-${getTodayISO()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Fichier de sauvegarde JSON téléchargé !', '📤');
+    }
+
+    function importAllDataJSON(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (parsed && Array.isArray(parsed.profiles) && parsed.profiles.length > 0) {
+            appData = { ...getInitialAppData(), ...parsed };
+            saveAppData();
+            switchMainTab('today');
+            showToast('Profils et programmes restaurés !', '📥');
+          } else {
+            showToast('Ce fichier JSON ne contient aucun profil CapRun valide.', '⚠️');
+          }
+        } catch (err) {
+          showToast('Fichier JSON illisible.', '⚠️');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function copyBackupToClipboard() {
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = JSON.stringify(appData);
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+        showToast('Sauvegarde JSON copiée dans le presse-papiers !', '📋');
+      } catch (e) {
+        showToast('Impossible de copier automatiquement.', '⚠️');
+      }
+    }
+
+    function handleDeleteActiveProfile() {
+      if (appData.profiles.length <= 1) return;
+      const btn = document.getElementById('delete-profile-btn');
+      if (!deleteProfileConfirmArmed) {
+        deleteProfileConfirmArmed = true;
+        btn.textContent = 'Appuyez une 2e fois pour supprimer ce profil';
+        btn.className = 'w-full bg-orange-600 text-white font-extrabold text-xs py-3 rounded-xl transition touch-btn';
+        setTimeout(() => {
+          deleteProfileConfirmArmed = false;
+          if (btn) {
+            btn.textContent = 'Supprimer uniquement ce profil';
+            btn.className = 'w-full border border-orange-200 text-orange-700 bg-orange-50/50 font-bold text-xs py-2.5 rounded-xl transition touch-btn';
+          }
+        }, 4000);
+        return;
+      }
+
+      deleteProfileConfirmArmed = false;
+      const current = getActiveProfile();
+      appData.profiles = appData.profiles.filter(p => p.id !== current.id);
+      appData.activeProfileId = appData.profiles[0].id;
+      saveAppData();
+      renderProfileView();
+      showToast('Profil supprimé.', '🗑️');
+    }
+
+    function handleFullResetClick() {
+      const btn = document.getElementById('reset-all-btn');
+      if (!resetAllConfirmArmed) {
+        resetAllConfirmArmed = true;
+        btn.textContent = 'Confirmer la remise à zéro totale (2e appui)';
+        btn.className = 'w-full bg-iosRed text-white font-extrabold text-xs py-3 rounded-xl transition touch-btn';
+        setTimeout(() => {
+          resetAllConfirmArmed = false;
+          if (btn) {
+            btn.textContent = "Réinitialiser toutes les données de l'application";
+            btn.className = 'w-full border border-red-200 text-iosRed bg-red-50/50 active:bg-red-100 font-bold text-xs py-2.5 rounded-xl transition touch-btn';
+          }
+        }, 4500);
+        return;
+      }
+
+      resetAllConfirmArmed = false;
+      appData = getInitialAppData();
+      saveAppData();
+      startNewProfileWizard();
+      showToast('Application réinitialisée.', '🔄');
+    }
+
+    // =========================================================
+    // INITIALISATION AU DÉMARRAGE
+    // =========================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      generateDynamicRunningIcons();
+      syncIphoneGuideButtonVisibility();
+
+      if (!appData.profiles || appData.profiles.length === 0) {
+        startNewProfileWizard();
+      } else {
+        document.getElementById('onboarding-screen').classList.add('hidden');
+        document.getElementById('app-main').classList.remove('hidden');
+        document.getElementById('app-tabbar').classList.remove('hidden');
+        switchMainTab('today');
+      }
+    });
+  </script>
+</body>
+</html>
